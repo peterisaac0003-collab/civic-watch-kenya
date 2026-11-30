@@ -1,0 +1,20 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="auth-layout auth-layout-single">
+  <div class="auth-aside">
+    <p class="eyebrow">DATA SUBJECT REQUEST</p>
+    <h1>Ask us to review your data request.</h1>
+    <p>Choose access, correction, or deletion. An administrator will review your request and document a response in your request history.</p>
+  </div>
+  <div class="form-card">
+    <p class="eyebrow">PRIVATE REQUEST</p><h2>Submit a request</h2>
+    <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+    <form method="post" action="/privacy/request" class="stack-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Request type<select name="requestType" required><option value="">Choose one</option><option value="access">Access my personal data</option><option value="correction">Correct information</option><option value="deletion">Request deletion</option></select></label>
+      <label>Details<textarea name="details" rows="6" minlength="10" maxlength="3000" required placeholder="Include the report reference if your request concerns a specific report. Do not add new sensitive details here."></textarea></label>
+      <button class="button button-primary button-full" type="submit">Send request</button>
+    </form>
+    <p class="form-footnote"><a href="/privacy/requests">View my request history</a></p>
+  </div>
+</section>
+<%- include('partials/footer') %>

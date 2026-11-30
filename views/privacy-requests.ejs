@@ -1,0 +1,12 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="dashboard-heading">
+  <div><p class="eyebrow">YOUR DATA</p><h1>Privacy requests</h1><p>View requests you submitted and the administrator’s response.</p></div>
+  <a class="button button-primary" href="/privacy/request">New request</a>
+</section>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<section class="table-section">
+  <% if (requests.length) { %><div class="responsive-table"><table><thead><tr><th>Request</th><th>Details</th><th>Status</th><th>Submitted</th><th>Response</th></tr></thead><tbody>
+    <% requests.forEach((item) => { %><tr><td><strong><%= item.request_type %></strong></td><td><%= item.details %></td><td><span class="pill pill-<%= item.status %>"><%= item.status %></span></td><td><%= item.created_at %></td><td><%= item.response || 'Awaiting administrator review' %></td></tr><% }) %>
+  </tbody></table></div><% } else { %><div class="empty-state"><h3>No requests submitted</h3><p>Submit an access, correction, or deletion request if you need one reviewed.</p><a class="button button-primary" href="/privacy/request">Make a request</a></div><% } %>
+</section>
+<%- include('partials/footer') %>

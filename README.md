@@ -43,9 +43,19 @@ npm run create-admin
 
 Registration always creates a `citizen` account; it does not accept a client-selected role. The bootstrap command is the only initial super-admin creation path. Keep the `.env` file private.
 
+Superadmins sign in at `/login`, then choose **Open review queue** from the dashboard. For each report, the protected review page provides evidence access, a required reviewer observation, a required decision rationale, and a history of prior outcomes. Reviewer observations and decisions are retained separately in the verification history.
+
+## Organizations and reviewer accounts
+
+Create an organization and its first organization admin with `ORG_NAME`, `ORG_ADMIN_NAME`, `ORG_ADMIN_EMAIL`, and `ORG_ADMIN_PASSWORD` in the private root `.env`, then run `npm run create-org-admin`. To route new anonymous/public reports into that organization, set the printed organization ID as `PUBLIC_REPORT_ORGANIZATION_ID`. Without that setting, anonymous reports are visible only to a superadmin.
+
+Create reviewers with `ORG_NAME`, `STAFF_NAME`, `STAFF_EMAIL`, `STAFF_PASSWORD`, and `STAFF_ROLE=field_officer` or `analyst`, then run `npm run create-reviewer`. Organization staff can access only reports in their organization; superadmins retain cross-organization access. Admins can assign reports to reviewers in the same organization. High/critical-severity and violence-category reports require a different reviewer to mark them `under_verification` before a final outcome can be recorded.
+
 ## Database and API
 
-SQLite schema is initialized by `src/db.js` at application startup. For production, configure a durable, backed-up database path on a private persistent volume; move to a managed PostgreSQL deployment before multi-instance operation.
+SQLite schema is initialized and migrated by `src/db.js` at startup. Production startup requires `DURABLE_DATA_DIR` to point to a mounted persistent volume; the database, uploads, and SQLite-backed session store must remain on that volume. Install ClamAV and set `EVIDENCE_SCANNER=clamscan` before accepting production uploads. This is a single-instance SQLite deployment; do not run multiple app instances against a shared SQLite file. A managed PostgreSQL and private object-storage adapter are not implemented yet.
+
+Create a checked SQLite backup with `npm run backup-db` and set `BACKUP_DIR` to a separate, protected destination. Copy backups off the application host and rehearse restore. After approving a retention period, set `REPORT_RETENTION_DAYS` and run `npm run retention-review` to list eligible record counts; it never deletes data. Privacy access/correction/deletion requests can be filed at `/privacy/request`; org admins handle requests from their organization and superadmins can review all requests. The app records requests and responses but does not automatically delete reports; set an approved retention schedule before enabling real reporting.
 
 API endpoints and session/CSRF behavior are documented in [docs/API.md](./docs/API.md). Security assumptions and the pre-deployment checklist are in [docs/SECURITY.md](./docs/SECURITY.md).
 

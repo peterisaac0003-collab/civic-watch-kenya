@@ -8,7 +8,11 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "create-admin": "node scripts/create-admin.js"
+    "create-admin": "node scripts/create-admin.js",
+    "create-org-admin": "node scripts/create-org-admin.js",
+    "create-reviewer": "node scripts/create-reviewer.js",
+    "backup-db": "node scripts/backup-db.js",
+    "retention-review": "node scripts/retention-review.js"
   },
   "engines": {
     "node": ">=20"

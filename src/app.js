@@ -11,7 +11,10 @@ const { rateLimit } = require('express-rate-limit');
 const { z } = require('zod');
 const { db } = require('./db');
 const {
+  ADMIN_ROLES,
   VERIFIER_ROLES,
+  STAFF_ROLES,
+  SQLiteSessionStore,
   audit,
   canAccessReport,
   cleanupUploads,
@@ -23,8 +26,8 @@ const {
 } = require('./security');
 
 const app = express();
-const dataDir = path.resolve('./data');
-const uploadDir = path.resolve(process.env.UPLOAD_DIR || './data/evidence');
+const dataDir = path.resolve(process.env.DURABLE_DATA_DIR || './data');
+const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(dataDir, 'evidence'));
 const tempDir = path.join(dataDir, 'tmp');
 const maxUploadBytes = Math.max(1, Number(process.env.MAX_UPLOAD_MB) || 25) * 1024 * 1024;
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -33,11 +36,34 @@ fs.mkdirSync(tempDir, { recursive: true });
 if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be configured in production.');
 }
+function isWithinDirectory(parent, child) {
+  const relative = path.relative(parent, child);
+  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
+}
+if (process.env.NODE_ENV === 'production') {
+  if (!isWithinDirectory(dataDir, uploadDir)) throw new Error('UPLOAD_DIR must be inside DURABLE_DATA_DIR in production.');
+  if (process.env.EVIDENCE_SCANNER !== 'clamscan') throw new Error('Set EVIDENCE_SCANNER=clamscan and install ClamAV before accepting uploads in production.');
+}
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+
+const allowedHosts = new Set((process.env.ALLOWED_HOSTS || '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean));
+if (process.env.NODE_ENV === 'production' && !allowedHosts.size) {
+  throw new Error('ALLOWED_HOSTS must list the public hostnames in production.');
+}
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+      'script-src': ["'self'", 'https://cdn.jsdelivr.net'],
+      'style-src': ["'self'", 'https://cdn.jsdelivr.net', "'unsafe-inline'"],
+      'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org'],
+      'connect-src': ["'self'"]
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/assets', express.static(path.join(__dirname, '..', 'public'), {
@@ -45,6 +71,7 @@ app.use('/assets', express.static(path.join(__dirname, '..', 'public'), {
   etag: true
 }));
 app.use(session({
+  ...(process.env.NODE_ENV === 'production' ? { store: new SQLiteSessionStore(db) } : {}),
   name: 'civicwatch.sid',
   secret: process.env.SESSION_SECRET || 'development-only-change-this-session-secret',
   resave: false,
@@ -58,6 +85,9 @@ app.use(session({
 }));
 app.use(csrfTokenMiddleware);
 app.use((req, res, next) => {
+  if (allowedHosts.size && !allowedHosts.has(req.hostname.toLowerCase())) {
+    return res.status(400).send('This host is not allowed.');
+  }
   res.locals.user = req.session.user || null;
   res.locals.csrfToken = req.session.csrfToken;
   next();
@@ -88,6 +118,13 @@ const reportLimiter = rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { error: 'Too many reports submitted. Please try again later.' }
+});
+const privacyRequestLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many privacy requests submitted. Please try again later.' }
 });
 
 const blankToUndefined = (schema) => z.preprocess((value) => {
@@ -134,6 +171,12 @@ const userByEmail = db.prepare(`
   FROM users WHERE email = ? COLLATE NOCASE
 `);
 const categoriesQuery = db.prepare('SELECT id, name FROM categories WHERE active = 1 ORDER BY name');
+if (process.env.PUBLIC_REPORT_ORGANIZATION_ID) {
+  const publicOrganizationId = Number(process.env.PUBLIC_REPORT_ORGANIZATION_ID);
+  if (!Number.isSafeInteger(publicOrganizationId) || !db.prepare('SELECT 1 FROM organizations WHERE id = ?').get(publicOrganizationId)) {
+    throw new Error('PUBLIC_REPORT_ORGANIZATION_ID must reference an existing organization.');
+  }
+}
 
 function countyCode(county) {
   const normalized = county.toLowerCase();
@@ -155,6 +198,31 @@ function getReport(publicId) {
   `).get(publicId);
 }
 
+function reportScope(user, alias = 'r') {
+  if (user.role === 'super_admin') return { sql: '1 = 1', params: [] };
+  if (STAFF_ROLES.has(user.role) && user.organizationId) {
+    return { sql: `${alias}.organization_id = ?`, params: [user.organizationId] };
+  }
+  return { sql: `${alias}.reporter_id = ?`, params: [user.id] };
+}
+
+function canWorkOnReport(user, report) {
+  if (!canAccessReport(user, report)) return false;
+  if (!report.assigned_reviewer_id || report.assigned_reviewer_id === user.id) return true;
+  return user.role === 'super_admin' || user.role === 'org_admin';
+}
+
+const violenceCategories = new Set(['Physical assault', 'Fighting', 'Mob violence', 'Armed attack']);
+function requiresSecondReview(report) {
+  return ['high', 'critical'].includes(report.severity) || violenceCategories.has(report.category);
+}
+
+function isValidDateString(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
 function reportSummary(report) {
   return {
     id: report.public_id,
@@ -171,26 +239,18 @@ function reportSummary(report) {
 }
 
 function dashboardData(user) {
-  const reports = STAFF_ROLES.has(user.role)
-    ? db.prepare(`
+  const scope = reportScope(user);
+  const reports = db.prepare(`
       SELECT r.public_id, r.reporter_ref, r.category_id, r.county, r.incident_date, r.status, r.severity, r.created_at,
-             c.name AS category, COUNT(e.id) AS evidence_count
+             c.name AS category, COUNT(e.id) AS evidence_count, assignee.name AS assigned_reviewer
       FROM reports r
       JOIN categories c ON c.id = r.category_id
       LEFT JOIN evidence e ON e.report_id = r.id
+      LEFT JOIN users assignee ON assignee.id = r.assigned_reviewer_id
+      WHERE ${scope.sql}
       GROUP BY r.id ORDER BY r.created_at DESC LIMIT 50
-    `).all()
-    : db.prepare(`
-      SELECT r.public_id, r.reporter_ref, r.category_id, r.county, r.incident_date, r.status, r.severity, r.created_at,
-             c.name AS category, COUNT(e.id) AS evidence_count
-      FROM reports r
-      JOIN categories c ON c.id = r.category_id
-      LEFT JOIN evidence e ON e.report_id = r.id
-      WHERE r.reporter_id = ?
-      GROUP BY r.id ORDER BY r.created_at DESC LIMIT 50
-    `).all(user.id);
-  const stats = STAFF_ROLES.has(user.role)
-    ? db.prepare(`
+    `).all(...scope.params);
+  const stats = db.prepare(`
       SELECT COUNT(*) AS total,
         SUM(status IN ('verified', 'partially_verified')) AS verified,
         SUM(status = 'pending_review') AS pending,
@@ -199,19 +259,8 @@ function dashboardData(user) {
         COALESCE(SUM(injured), 0) AS injured,
         COALESCE(SUM(deaths), 0) AS deaths,
         COALESCE(SUM(displaced), 0) AS displaced
-      FROM reports
-    `).get()
-    : db.prepare(` 
-      SELECT COUNT(*) AS total,
-        SUM(status IN ('verified', 'partially_verified')) AS verified,
-        SUM(status = 'pending_review') AS pending,
-        SUM(status IN ('unverified', 'under_verification')) AS unverified,
-        SUM(date(created_at) = date('now')) AS today,
-        COALESCE(SUM(injured), 0) AS injured,
-        COALESCE(SUM(deaths), 0) AS deaths,
-        COALESCE(SUM(displaced), 0) AS displaced
-      FROM reports WHERE reporter_id = ?
-    `).get(user.id);
+      FROM reports r WHERE ${scope.sql}
+    `).get(...scope.params);
   return { reports, stats: Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, value || 0])) };
 }
 
@@ -219,15 +268,16 @@ function createReportRecord(data, user, storedEvidence) {
   const create = db.transaction(() => {
     const result = db.prepare(`
       INSERT INTO reports (
-        reporter_id, reporter_ref, anonymous, category_id, description,
+        organization_id, reporter_id, reporter_ref, anonymous, category_id, description,
         personal_observation, hearsay, incident_date, incident_time,
         time_certainty, county, sub_county, ward, neighborhood, landmark,
         latitude, longitude, severity, injured, deaths, displaced,
         houses_affected, businesses_affected, vehicles_affected
       ) VALUES (
-        ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       )
     `).run(
+      user?.organizationId || Number(process.env.PUBLIC_REPORT_ORGANIZATION_ID) || null,
       data.anonymous ? null : (user?.id || null),
       data.anonymous ? 1 : 0,
       data.categoryId,
@@ -329,11 +379,27 @@ async function submitReport(req, res, asJson) {
 function verificationAction(req, res, report) {
   const schema = z.object({
     status: z.enum(['under_verification', 'verified', 'partially_verified', 'unverified', 'rejected', 'duplicate']),
+    observation: z.string().trim().min(10).max(5000).optional().or(z.literal('')),
     notes: z.string().trim().min(10).max(5000)
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'A valid status and verification note of at least 10 characters are required.' });
   const { status, notes } = parsed.data;
+  const observation = parsed.data.observation || notes;
+  if (status !== 'under_verification' && requiresSecondReview(report)) {
+    const independentReviewExists = db.prepare(`
+      SELECT 1 FROM verifications
+      WHERE report_id = ? AND reviewer_id <> ? AND new_status = 'under_verification'
+      LIMIT 1
+    `).get(report.id, req.session.user.id);
+    if (!independentReviewExists) {
+      const message = 'This high-severity or violence-category report needs an under-verification review by a different reviewer before a final outcome can be recorded.';
+      if (req.is('application/x-www-form-urlencoded')) {
+        return res.status(409).render('error', { title: 'Independent review required', message });
+      }
+      return res.status(409).json({ error: message, requiredStatus: 'under_verification' });
+    }
+  }
   const apply = db.transaction(() => {
     let incidentId = report.incident_id;
     if (['verified', 'partially_verified'].includes(status) && !incidentId) {
@@ -346,9 +412,9 @@ function verificationAction(req, res, report) {
     db.prepare('UPDATE reports SET status = ?, incident_id = COALESCE(?, incident_id) WHERE id = ?')
       .run(status, incidentId, report.id);
     db.prepare(`
-      INSERT INTO verifications (report_id, reviewer_id, previous_status, new_status, notes)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(report.id, req.session.user.id, report.status, status, notes);
+      INSERT INTO verifications (report_id, reviewer_id, previous_status, new_status, reviewer_observation, notes)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(report.id, req.session.user.id, report.status, status, observation, notes);
     audit(req.session.user.id, 'report.status_changed', 'report', report.public_id, {
       from: report.status,
       to: status
@@ -448,48 +514,126 @@ app.post('/logout', (req, res, next) => {
 });
 
 app.get('/dashboard', requireAuth, (req, res) => {
+  const canReview = VERIFIER_ROLES.has(req.session.user.role);
   res.render('dashboard', {
     title: 'Dashboard',
     ...dashboardData(req.session.user),
-    canReview: VERIFIER_ROLES.has(req.session.user.role)
+    showIncidentMap: canReview,
+    canReview,
+    isSuperAdmin: req.session.user.role === 'super_admin'
   });
 });
 
 app.get('/review', requireRole(VERIFIER_ROLES), (req, res) => {
+  const scope = reportScope(req.session.user);
+  const assignmentScope = ['org_admin', 'super_admin'].includes(req.session.user.role)
+    ? { sql: '1 = 1', params: [] }
+    : { sql: '(r.assigned_reviewer_id IS NULL OR r.assigned_reviewer_id = ?)', params: [req.session.user.id] };
+  const filters = {
+    county: typeof req.query.county === 'string' ? req.query.county.trim().slice(0, 100) : '',
+    categoryId: /^\d+$/.test(req.query.categoryId || '') ? Number(req.query.categoryId) : null,
+    status: ['pending_review', 'under_verification'].includes(req.query.status) ? req.query.status : '',
+    from: isValidDateString(req.query.from) ? req.query.from : '',
+    to: isValidDateString(req.query.to) ? req.query.to : ''
+  };
+  const filterParts = [];
+  const filterParams = [];
+  if (filters.county) { filterParts.push('r.county = ?'); filterParams.push(filters.county); }
+  if (filters.categoryId) { filterParts.push('r.category_id = ?'); filterParams.push(filters.categoryId); }
+  if (filters.status) { filterParts.push('r.status = ?'); filterParams.push(filters.status); }
+  if (filters.from) { filterParts.push('r.incident_date >= ?'); filterParams.push(filters.from); }
+  if (filters.to) { filterParts.push('r.incident_date <= ?'); filterParams.push(filters.to); }
+  const filterSql = filterParts.length ? ` AND ${filterParts.join(' AND ')}` : '';
+  const counties = db.prepare(`
+    SELECT DISTINCT r.county FROM reports r
+    WHERE r.status IN ('pending_review', 'under_verification') AND (${scope.sql})
+    ORDER BY r.county
+  `).all(...scope.params).map((row) => row.county);
   const reports = db.prepare(`
     SELECT r.public_id, r.county, r.incident_date, r.status, r.severity, r.created_at,
+      r.assigned_reviewer_id, assignee.name AS assigned_reviewer,
       c.name AS category, COUNT(e.id) AS evidence_count
     FROM reports r JOIN categories c ON c.id = r.category_id
     LEFT JOIN evidence e ON e.report_id = r.id
-    WHERE r.status IN ('pending_review', 'under_verification')
+    LEFT JOIN users assignee ON assignee.id = r.assigned_reviewer_id
+    WHERE r.status IN ('pending_review', 'under_verification') AND (${scope.sql}) AND (${assignmentScope.sql})${filterSql}
     GROUP BY r.id ORDER BY r.created_at ASC LIMIT 100
-  `).all();
-  res.render('review', { title: 'Verification queue', reports });
+  `).all(...scope.params, ...assignmentScope.params, ...filterParams);
+  res.render('review', { title: 'Verification queue', reports, categories: categoriesQuery.all(), counties, filters });
 });
 
 app.get('/review/:publicId', requireRole(VERIFIER_ROLES), (req, res) => {
   const report = getReport(req.params.publicId);
-  if (!report) return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found.' });
+  if (!report || !canWorkOnReport(req.session.user, report)) return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found.' });
   const evidence = db.prepare('SELECT public_id, original_name, media_type, size_bytes FROM evidence WHERE report_id = ?').all(report.id);
   const verifications = db.prepare(`
-    SELECT v.new_status, v.notes, v.created_at, u.name AS reviewer_name
+    SELECT v.new_status, v.reviewer_observation, v.notes, v.created_at, u.name AS reviewer_name
     FROM verifications v JOIN users u ON u.id = v.reviewer_id
     WHERE v.report_id = ? ORDER BY v.created_at DESC
   `).all(report.id);
+  const reviewers = ADMIN_ROLES.has(req.session.user.role)
+    ? db.prepare(`
+      SELECT u.id, u.name, u.role, o.name AS organization_name
+      FROM users u JOIN organizations o ON o.id = u.organization_id
+      WHERE u.role IN ('field_officer', 'org_admin', 'super_admin')
+        AND (? = 1 OR u.organization_id = ?)
+      ORDER BY o.name, u.name
+    `).all(req.session.user.role === 'super_admin' ? 1 : 0, report.organization_id || req.session.user.organizationId || -1)
+    : [];
+  const independentReviewExists = Boolean(db.prepare(`
+    SELECT 1 FROM verifications
+    WHERE report_id = ? AND reviewer_id <> ? AND new_status = 'under_verification'
+    LIMIT 1
+  `).get(report.id, req.session.user.id));
   const notice = req.session.notice;
   delete req.session.notice;
-  res.render('review-detail', { title: report.public_id, report, evidence, verifications, notice });
+  res.render('review-detail', {
+    title: report.public_id, report, evidence, verifications, notice, reviewers,
+    canAssign: ADMIN_ROLES.has(req.session.user.role),
+    needsSecondReview: requiresSecondReview(report), independentReviewExists
+  });
+});
+
+app.post('/review/:publicId/assign', requireRole(ADMIN_ROLES), (req, res) => {
+  const report = getReport(req.params.publicId);
+  if (!report || !canAccessReport(req.session.user, report)) return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found.' });
+  const reviewerId = req.body.reviewerId === '' ? null : Number(req.body.reviewerId);
+  if (reviewerId !== null && !Number.isSafeInteger(reviewerId)) {
+    return res.status(400).render('error', { title: 'Invalid assignment', message: 'Choose a valid reviewer.' });
+  }
+  const reviewer = reviewerId === null ? null : db.prepare(`
+    SELECT id, name, role, organization_id FROM users
+    WHERE id = ? AND role IN ('field_officer', 'org_admin', 'super_admin')
+  `).get(reviewerId);
+  if (reviewerId !== null && (!reviewer || !reviewer.organization_id)) {
+    return res.status(400).render('error', { title: 'Invalid assignment', message: 'Choose an active reviewer who belongs to an organization.' });
+  }
+  if (reviewer && report.organization_id && reviewer.organization_id !== report.organization_id) {
+    return res.status(403).render('error', { title: 'Organization mismatch', message: 'The reviewer must belong to the report’s organization.' });
+  }
+  if (reviewer && req.session.user.role !== 'super_admin' && reviewer.organization_id !== req.session.user.organizationId) {
+    return res.status(403).render('error', { title: 'Access denied', message: 'You can only assign reports to reviewers in your organization.' });
+  }
+  const organizationId = report.organization_id || reviewer?.organization_id || null;
+  db.prepare('UPDATE reports SET assigned_reviewer_id = ?, organization_id = ? WHERE id = ?')
+    .run(reviewer?.id || null, organizationId, report.id);
+  audit(req.session.user.id, 'report.assigned', 'report', report.public_id, {
+    reviewerId: reviewer?.id || null,
+    organizationId
+  });
+  req.session.notice = reviewer ? `Assigned to ${reviewer.name}.` : 'Report assignment cleared.';
+  res.redirect(`/review/${encodeURIComponent(report.public_id)}`);
 });
 
 app.post('/review/:publicId/verify', requireRole(VERIFIER_ROLES), (req, res) => {
   const report = getReport(req.params.publicId);
-  if (!report) return res.status(404).json({ error: 'Report not found.' });
+  if (!report || !canWorkOnReport(req.session.user, report)) return res.status(404).json({ error: 'Report not found.' });
   return verificationAction(req, res, report);
 });
 
 app.get('/evidence/:publicId', requireAuth, (req, res) => {
   const item = db.prepare(`
-    SELECT e.*, r.public_id AS report_public_id, r.reporter_id
+    SELECT e.*, r.public_id AS report_public_id, r.reporter_id, r.organization_id
     FROM evidence e JOIN reports r ON r.id = e.report_id WHERE e.public_id = ?
   `).get(req.params.publicId);
   if (!item || !canAccessReport(req.session.user, item)) {
@@ -500,6 +644,66 @@ app.get('/evidence/:publicId', requireAuth, (req, res) => {
   }
   audit(req.session.user.id, 'evidence.downloaded', 'evidence', item.public_id);
   return res.download(path.join(uploadDir, item.storage_name), item.original_name);
+});
+
+app.get('/privacy', (req, res) => res.render('privacy', { title: 'Privacy and data use' }));
+app.get('/privacy/requests', requireAuth, (req, res) => {
+  const requests = db.prepare(`
+    SELECT request_type, details, status, response, created_at, updated_at
+    FROM privacy_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 50
+  `).all(req.session.user.id);
+  const notice = req.session.notice;
+  delete req.session.notice;
+  res.render('privacy-requests', { title: 'My privacy requests', requests, notice });
+});
+app.get('/privacy/request', requireAuth, (req, res) => {
+  res.render('privacy-request', { title: 'Make a privacy request', error: null });
+});
+app.post('/privacy/request', requireAuth, privacyRequestLimiter, (req, res) => {
+  const parsed = z.object({
+    requestType: z.enum(['access', 'correction', 'deletion']),
+    details: z.string().trim().min(10).max(3000)
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).render('privacy-request', {
+      title: 'Make a privacy request', error: 'Choose a request type and provide at least 10 characters of detail.'
+    });
+  }
+  const created = db.prepare('INSERT INTO privacy_requests (user_id, request_type, details) VALUES (?, ?, ?)')
+    .run(req.session.user.id, parsed.data.requestType, parsed.data.details);
+  audit(req.session.user.id, 'privacy.requested', 'privacy_request', created.lastInsertRowid, { requestType: parsed.data.requestType });
+  req.session.notice = 'Your request was submitted to an administrator for review.';
+  res.redirect('/privacy/requests');
+});
+app.get('/admin/privacy-requests', requireRole(ADMIN_ROLES), (req, res) => {
+  const scope = req.session.user.role === 'super_admin'
+    ? { sql: '1 = 1', params: [] }
+    : { sql: 'u.organization_id = ?', params: [req.session.user.organizationId || -1] };
+  const requests = db.prepare(`
+    SELECT p.id, p.request_type, p.details, p.status, p.response, p.created_at,
+      p.updated_at, u.name AS requester_name, u.email AS requester_email
+    FROM privacy_requests p JOIN users u ON u.id = p.user_id
+    WHERE ${scope.sql}
+    ORDER BY CASE p.status WHEN 'pending' THEN 0 ELSE 1 END, p.created_at ASC LIMIT 200
+  `).all(...scope.params);
+  res.render('privacy-admin', { title: 'Privacy request review', requests });
+});
+app.post('/admin/privacy-requests/:id', requireRole(ADMIN_ROLES), (req, res) => {
+  const parsed = z.object({
+    status: z.enum(['completed', 'declined']),
+    response: z.string().trim().min(10).max(3000)
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).render('error', { title: 'Invalid response', message: 'Add a response of at least 10 characters and choose completed or declined.' });
+  const scopeSql = req.session.user.role === 'super_admin' ? '1 = 1' : 'u.organization_id = ?';
+  const request = db.prepare(`
+    SELECT p.id, p.user_id FROM privacy_requests p JOIN users u ON u.id = p.user_id
+    WHERE p.id = ? AND ${scopeSql}
+  `).get(...[Number(req.params.id), ...(req.session.user.role === 'super_admin' ? [] : [req.session.user.organizationId || -1])]);
+  if (!request) return res.status(404).render('error', { title: 'Request not found', message: 'This request could not be found.' });
+  db.prepare(`UPDATE privacy_requests SET status = ?, response = ?, handled_by = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(parsed.data.status, parsed.data.response, req.session.user.id, request.id);
+  audit(req.session.user.id, 'privacy.request_handled', 'privacy_request', request.id, { status: parsed.data.status });
+  res.redirect('/admin/privacy-requests');
 });
 
 app.get('/api/v1/csrf', (req, res) => res.json({ csrfToken: req.session.csrfToken }));
@@ -565,34 +769,61 @@ app.get('/api/v1/reports/:publicId', requireAuth, (req, res) => {
   if (!report) return res.status(404).json({ error: 'Report not found.' });
   if (!canAccessReport(req.session.user, report)) return res.status(403).json({ error: 'You are not authorized to view this report.' });
   const evidence = db.prepare('SELECT public_id, original_name, media_type, size_bytes, sha256, created_at FROM evidence WHERE report_id = ?').all(report.id);
-  const verifications = db.prepare('SELECT new_status, notes, created_at FROM verifications WHERE report_id = ? ORDER BY created_at DESC').all(report.id);
+  const verifications = db.prepare('SELECT new_status, reviewer_observation, notes, created_at FROM verifications WHERE report_id = ? ORDER BY created_at DESC').all(report.id);
   res.json({ report: reportSummary(report), evidence, verifications });
 });
 app.get('/api/v1/dashboard/statistics', requireAuth, (req, res) => {
   const { stats } = dashboardData(req.session.user);
   res.json({ statistics: stats });
 });
-app.get('/api/v1/dashboard/map', requireAuth, (req, res) => {
+app.get('/api/v1/dashboard/map', requireRole(VERIFIER_ROLES), (req, res) => {
+  const scope = reportScope(req.session.user);
   const markers = db.prepare(`
-    SELECT public_id AS incidentId, county, neighborhood, incident_date, status, severity,
+    SELECT r.public_id AS incidentId, r.county, r.neighborhood, r.incident_date, r.status, r.severity,
+      c.name AS category,
       round(latitude, 2) AS latitude, round(longitude, 2) AS longitude
-    FROM reports
-    WHERE status IN ('verified', 'partially_verified') AND latitude IS NOT NULL
-    ORDER BY incident_date DESC LIMIT 500
-  `).all();
-  res.json({ markers });
+    FROM reports r JOIN categories c ON c.id = r.category_id
+    WHERE r.status IN ('verified', 'partially_verified') AND r.latitude IS NOT NULL AND (${scope.sql})
+    ORDER BY r.incident_date DESC LIMIT 500
+  `).all(...scope.params);
+  const counties = db.prepare(`
+    SELECT county, COUNT(*) AS incidents,
+      SUM(r.severity IN ('high', 'critical')) AS highSeverity,
+      SUM(c.name IN ('Physical assault', 'Fighting', 'Mob violence', 'Armed attack')) AS violenceRelated
+    FROM reports r JOIN categories c ON c.id = r.category_id
+    WHERE r.status IN ('verified', 'partially_verified') AND (${scope.sql})
+    GROUP BY r.county HAVING COUNT(*) >= 3 ORDER BY incidents DESC, r.county ASC LIMIT 10
+  `).all(...scope.params).map((row) => ({ ...row, highSeverity: row.highSeverity || 0, violenceRelated: row.violenceRelated || 0 }));
+  const summary = db.prepare(`
+    SELECT COUNT(*) AS incidents,
+      SUM(r.severity IN ('high', 'critical')) AS highSeverity,
+      SUM(c.name IN ('Physical assault', 'Fighting', 'Mob violence', 'Armed attack')) AS violenceRelated,
+      SUM(r.latitude IS NOT NULL) AS mapped
+    FROM reports r JOIN categories c ON c.id = r.category_id
+    WHERE r.status IN ('verified', 'partially_verified') AND (${scope.sql})
+  `).get(...scope.params);
+  res.json({ markers, counties, summary: {
+    incidents: summary.incidents || 0,
+    highSeverity: summary.highSeverity || 0,
+    violenceRelated: summary.violenceRelated || 0,
+    mapped: summary.mapped || 0
+  } });
 });
 app.post('/api/v1/reports/:publicId/verify', requireRole(VERIFIER_ROLES), (req, res) => {
   const report = getReport(req.params.publicId);
-  if (!report) return res.status(404).json({ error: 'Report not found.' });
+  if (!report || !canWorkOnReport(req.session.user, report)) return res.status(404).json({ error: 'Report not found.' });
   return verificationAction(req, res, report);
 });
 app.get('/api/v1/audit-logs', requireRole(new Set(['org_admin', 'super_admin'])), (req, res) => {
+  const auditScope = req.session.user.role === 'super_admin'
+    ? { sql: '1 = 1', params: [] }
+    : { sql: 'a.organization_id = ?', params: [req.session.user.organizationId || -1] };
   const rows = db.prepare(`
     SELECT a.action, a.object_type, a.object_id, a.details, a.created_at, u.name AS actor_name
     FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
+    WHERE ${auditScope.sql}
     ORDER BY a.created_at DESC LIMIT 100
-  `).all();
+  `).all(...auditScope.params);
   res.json({ auditLogs: rows });
 });
 
@@ -610,5 +841,4 @@ app.use((error, req, res, next) => {
   return res.status(status).render('error', { title: status === 400 ? 'Invalid request' : 'Server error', message });
 });
 
-const STAFF_ROLES = new Set(['field_officer', 'analyst', 'org_admin', 'super_admin']);
 module.exports = { app, db };

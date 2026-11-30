@@ -1,0 +1,19 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="dashboard-heading">
+  <div><p class="eyebrow">ADMINISTRATION</p><h1>Privacy request review</h1><p>Respond to access, correction, and deletion requests. Record the outcome and any next steps.</p></div>
+</section>
+<section class="table-section">
+  <% if (requests.length) { %><div class="privacy-admin-list">
+    <% requests.forEach((item) => { %><article class="privacy-admin-card">
+      <div class="privacy-admin-heading"><div><p class="eyebrow"><%= item.request_type %> request</p><h2><%= item.requester_name %></h2><p><%= item.requester_email %> · <%= item.created_at %></p></div><span class="pill pill-<%= item.status %>"><%= item.status %></span></div>
+      <p class="privacy-request-details"><%= item.details %></p>
+      <% if (item.status === 'pending') { %><form action="/admin/privacy-requests/<%= item.id %>" method="post" class="stack-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label>Outcome<select name="status" required><option value="completed">Completed</option><option value="declined">Declined</option></select></label>
+        <label>Response and next steps<textarea name="response" rows="3" minlength="10" maxlength="3000" required></textarea></label>
+        <button class="button button-primary" type="submit">Save response</button>
+      </form><% } else { %><p class="privacy-request-response"><strong>Response:</strong> <%= item.response %></p><% } %>
+    </article><% }) %>
+  </div><% } else { %><div class="empty-state"><h3>No privacy requests</h3><p>Requests will appear here when submitted by users in your organization.</p></div><% } %>
+</section>
+<%- include('partials/footer') %>

@@ -8,7 +8,17 @@ function resolvePath(value, fallback) {
   return resolved;
 }
 
-const databasePath = resolvePath(process.env.DATABASE_PATH, './data/civicwatch.sqlite');
+const durableDataDir = process.env.DURABLE_DATA_DIR ? path.resolve(process.env.DURABLE_DATA_DIR) : null;
+if (process.env.NODE_ENV === 'production' && !durableDataDir) {
+  throw new Error('DURABLE_DATA_DIR must point to a mounted persistent volume in production.');
+}
+const defaultDatabasePath = durableDataDir
+  ? path.join(durableDataDir, 'civicwatch.sqlite')
+  : './data/civicwatch.sqlite';
+const databasePath = resolvePath(process.env.DATABASE_PATH, defaultDatabasePath);
+if (process.env.NODE_ENV === 'production' && !databasePath.startsWith(`${durableDataDir}${path.sep}`)) {
+  throw new Error('DATABASE_PATH must be located inside DURABLE_DATA_DIR in production.');
+}
 const db = new Database(databasePath);
 
 db.pragma('foreign_keys = ON');
@@ -43,7 +53,9 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS reports (
     id INTEGER PRIMARY KEY,
     public_id TEXT UNIQUE,
+    organization_id INTEGER REFERENCES organizations(id),
     reporter_id INTEGER REFERENCES users(id),
+    assigned_reviewer_id INTEGER REFERENCES users(id),
     reporter_ref TEXT NOT NULL,
     anonymous INTEGER NOT NULL DEFAULT 0 CHECK (anonymous IN (0, 1)),
     category_id INTEGER NOT NULL REFERENCES categories(id),
@@ -92,12 +104,14 @@ db.exec(`
     reviewer_id INTEGER NOT NULL REFERENCES users(id),
     previous_status TEXT NOT NULL,
     new_status TEXT NOT NULL,
+    reviewer_observation TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE TABLE IF NOT EXISTS audit_logs (
     id INTEGER PRIMARY KEY,
     actor_id INTEGER REFERENCES users(id),
+    organization_id INTEGER REFERENCES organizations(id),
     action TEXT NOT NULL,
     object_type TEXT NOT NULL,
     object_id TEXT,
@@ -111,12 +125,57 @@ db.exec(`
     read_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  CREATE TABLE IF NOT EXISTS web_sessions (
+    sid TEXT PRIMARY KEY,
+    sess TEXT NOT NULL,
+    expires INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS privacy_requests (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    request_type TEXT NOT NULL CHECK (request_type IN ('access', 'correction', 'deletion')),
+    details TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'declined')),
+    response TEXT NOT NULL DEFAULT '',
+    handled_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
   CREATE INDEX IF NOT EXISTS reports_status_created_idx ON reports(status, created_at DESC);
   CREATE INDEX IF NOT EXISTS reports_category_date_idx ON reports(category_id, incident_date);
   CREATE INDEX IF NOT EXISTS reports_location_idx ON reports(county, sub_county, ward);
   CREATE INDEX IF NOT EXISTS reports_incident_idx ON reports(incident_id);
   CREATE INDEX IF NOT EXISTS evidence_report_idx ON evidence(report_id);
   CREATE INDEX IF NOT EXISTS audit_object_idx ON audit_logs(object_type, object_id, created_at);
+`);
+
+const verificationColumns = db.pragma('table_info(verifications)');
+if (!verificationColumns.some((column) => column.name === 'reviewer_observation')) {
+  db.exec("ALTER TABLE verifications ADD COLUMN reviewer_observation TEXT NOT NULL DEFAULT ''");
+}
+const reportColumns = db.pragma('table_info(reports)');
+if (!reportColumns.some((column) => column.name === 'organization_id')) {
+  db.exec('ALTER TABLE reports ADD COLUMN organization_id INTEGER REFERENCES organizations(id)');
+}
+if (!reportColumns.some((column) => column.name === 'assigned_reviewer_id')) {
+  db.exec('ALTER TABLE reports ADD COLUMN assigned_reviewer_id INTEGER REFERENCES users(id)');
+}
+db.exec(`
+  UPDATE reports SET organization_id = (
+    SELECT organization_id FROM users WHERE users.id = reports.reporter_id
+  ) WHERE organization_id IS NULL AND reporter_id IS NOT NULL
+`);
+const auditColumns = db.pragma('table_info(audit_logs)');
+if (!auditColumns.some((column) => column.name === 'organization_id')) {
+  db.exec('ALTER TABLE audit_logs ADD COLUMN organization_id INTEGER REFERENCES organizations(id)');
+  db.exec(`UPDATE audit_logs SET organization_id = (
+    SELECT organization_id FROM users WHERE users.id = audit_logs.actor_id
+  ) WHERE actor_id IS NOT NULL`);
+}
+db.exec('CREATE INDEX IF NOT EXISTS audit_org_created_idx ON audit_logs(organization_id, created_at DESC)');
+db.exec(`
+  CREATE INDEX IF NOT EXISTS reports_org_queue_idx ON reports(organization_id, status, created_at);
+  CREATE INDEX IF NOT EXISTS reports_assignee_idx ON reports(assigned_reviewer_id, status);
 `);
 
 const seedCategories = db.prepare('INSERT OR IGNORE INTO categories (name) VALUES (?)');

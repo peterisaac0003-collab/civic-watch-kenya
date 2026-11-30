@@ -1,0 +1,20 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="form-page-heading">
+  <p class="eyebrow">YOUR DATA</p>
+  <h1>Privacy and data use</h1>
+  <p>CivicWatch collects incident descriptions, location and impact details, optional account information, and evidence files so authorized reviewers can assess reports and document decisions.</p>
+</section>
+<section class="detail-card privacy-content">
+  <h2>How information is handled</h2>
+  <ul>
+    <li>Reporter identity and evidence are restricted to the reporter and authorized staff; anonymous reports are not linked to the reporter account.</li>
+    <li>Map data is limited to authorized reviewers, uses approximate coordinates, and excludes reports that have not been reviewed.</li>
+    <li>Reports may contain sensitive information. Do not include names, home addresses, or details that are not needed to describe the event.</li>
+    <li>Reviewers record observations and decision rationales in a history tied to the report.</li>
+  </ul>
+  <h2>Request access, correction, or deletion</h2>
+  <p>Signed-in users can submit a request from their privacy page. An administrator reviews each request and records the response. This workflow is not an automated deletion promise; legal, safety, and recordkeeping considerations may affect the outcome.</p>
+  <% if (user) { %><a class="button button-primary" href="/privacy/request">Make a privacy request</a><% } else { %><a class="button button-primary" href="/login">Sign in to make a privacy request</a><% } %>
+  <p class="privacy-footnote">This page describes current application behavior. The operating organization must publish its contact details, lawful purposes, retention schedule, and any data-sharing arrangements before collecting real reports.</p>
+</section>
+<%- include('partials/footer') %>

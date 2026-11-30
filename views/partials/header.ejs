@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#102a2a">
   <title><%= title %> | CivicWatch Kenya</title>
   <link rel="stylesheet" href="/assets/style.css">
+  <% if (typeof showIncidentMap !== 'undefined' && showIncidentMap) { %>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <% } %>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -18,6 +21,8 @@
       <a href="/report">Report an incident</a>
       <% if (user) { %>
         <a href="/dashboard">Dashboard</a>
+        <a href="/privacy/requests">Privacy</a>
+        <% if (['org_admin', 'super_admin'].includes(user.role)) { %><a href="/admin/privacy-requests">Data requests</a><% } %>
         <% if (['field_officer', 'org_admin', 'super_admin'].includes(user.role)) { %>
           <a href="/review">Verification queue</a>
         <% } %>

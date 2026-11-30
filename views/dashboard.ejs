@@ -9,6 +9,63 @@
   <article class="stat-card"><span>Verified / partial</span><strong><%= stats.verified %></strong><small>Human-reviewed status</small></article>
   <article class="stat-card"><span>Reported injuries</span><strong><%= stats.injured %></strong><small>Not independently confirmed</small></article>
 </section>
+<% if (isSuperAdmin) { %>
+  <section class="admin-workspace" aria-labelledby="admin-workspace-title">
+    <div class="admin-workspace-copy">
+      <p class="eyebrow">SUPERADMIN WORKSPACE</p>
+      <h2 id="admin-workspace-title">Review reports and record observations</h2>
+      <p>Open the queue to examine submissions and evidence, document a reviewer observation, and record a human verification outcome with its rationale.</p>
+    </div>
+    <a class="button button-primary" href="/review">Open review queue <span aria-hidden="true">→</span></a>
+  </section>
+<% } else if (canReview) { %>
+  <section class="admin-workspace" aria-labelledby="reviewer-workspace-title">
+    <div class="admin-workspace-copy">
+      <p class="eyebrow">REVIEWER WORKSPACE</p>
+      <h2 id="reviewer-workspace-title">Reports awaiting review</h2>
+      <p>Review submitted observations and evidence, then document what you observed and the basis for your decision.</p>
+    </div>
+    <a class="button button-primary" href="/review">Open review queue <span aria-hidden="true">→</span></a>
+  </section>
+<% } %>
+<% if (canReview) { %>
+<section class="incident-overview" aria-labelledby="incident-map-title">
+  <div class="map-heading">
+    <div>
+      <p class="eyebrow">REVIEWED INCIDENT OVERVIEW</p>
+      <h2 id="incident-map-title">Incident activity across Kenya</h2>
+      <p>Approximate locations from verified and partially verified reports. Severity and category describe what was reported; they are not independent danger ratings.</p>
+    </div>
+    <label class="map-filter-label" for="map-severity-filter">Map display
+      <select id="map-severity-filter">
+        <option value="all">All reviewed reports</option>
+        <option value="high">High / critical severity</option>
+        <option value="violence">Violence-related categories</option>
+      </select>
+    </label>
+  </div>
+  <div class="map-summary" aria-live="polite">
+    <article><span>Reviewed reports</span><strong data-map-incidents>—</strong></article>
+    <article><span>High / critical severity</span><strong data-map-high>—</strong></article>
+    <article><span>Violence-related categories</span><strong data-map-violence>—</strong></article>
+    <article><span>With approximate coordinates</span><strong data-map-mapped>—</strong></article>
+  </div>
+  <div class="map-layout">
+    <div class="map-frame">
+      <div id="incident-map" role="region" aria-label="Map of approximate locations for verified and partially verified reports" aria-describedby="map-note"></div>
+      <div class="map-legend" aria-label="Map marker legend"><span><i class="legend-dot legend-reviewed"></i> Reviewed reports</span><span><i class="legend-dot legend-attention"></i> High severity or violence-related category</span></div>
+      <p id="map-note" class="map-note">Markers are rounded to protect location privacy. A marker represents one or more reviewed reports; the map shows up to 500 recent reports.</p>
+    </div>
+    <aside class="county-panel" aria-labelledby="county-heading">
+      <p class="eyebrow">AREAS WITH MORE REPORTS</p>
+      <h3 id="county-heading">Reviewed reports by county</h3>
+      <p class="county-note">Counts include reviewed reports, including reports without map coordinates.</p>
+      <div class="county-list" data-county-list aria-live="polite"><p class="map-loading">Loading county statistics…</p></div>
+    </aside>
+  </div>
+  <p class="map-disclaimer">These figures describe reports received, not independently established incident rates. A high count does not by itself mean a location is unsafe.</p>
+</section>
+<% } %>
 <section class="table-section">
   <div class="table-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Reports</h2></div><% if (canReview) { %><a href="/review" class="text-link">Open verification queue →</a><% } %></div>
   <% if (reports.length) { %>

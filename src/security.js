@@ -1,13 +1,74 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
+const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { db } = require('./db');
+const session = require('express-session');
 
 const randomBytes = promisify(crypto.randomBytes);
+const execFileAsync = promisify(execFile);
 const STAFF_ROLES = new Set(['field_officer', 'analyst', 'org_admin', 'super_admin']);
 const VERIFIER_ROLES = new Set(['field_officer', 'org_admin', 'super_admin']);
 const ADMIN_ROLES = new Set(['org_admin', 'super_admin']);
+
+class SQLiteSessionStore extends session.Store {
+  constructor(database) {
+    super();
+    this.getStatement = database.prepare('SELECT sess, expires FROM web_sessions WHERE sid = ?');
+    this.setStatement = database.prepare(`
+      INSERT INTO web_sessions (sid, sess, expires) VALUES (?, ?, ?)
+      ON CONFLICT(sid) DO UPDATE SET sess = excluded.sess, expires = excluded.expires
+    `);
+    this.touchStatement = database.prepare('UPDATE web_sessions SET expires = ? WHERE sid = ?');
+    this.destroyStatement = database.prepare('DELETE FROM web_sessions WHERE sid = ?');
+    this.clearExpiredStatement = database.prepare('DELETE FROM web_sessions WHERE expires <= ?');
+  }
+
+  get(sid, callback) {
+    try {
+      const row = this.getStatement.get(sid);
+      if (!row) return callback(null, null);
+      if (row.expires <= Date.now()) {
+        this.destroyStatement.run(sid);
+        return callback(null, null);
+      }
+      return callback(null, JSON.parse(row.sess));
+    } catch (error) {
+      return callback(error);
+    }
+  }
+
+  set(sid, value, callback = () => {}) {
+    try {
+      const expires = value.cookie?.expires ? new Date(value.cookie.expires).getTime() : Date.now() + (value.cookie?.maxAge || 8 * 60 * 60 * 1000);
+      this.setStatement.run(sid, JSON.stringify(value), expires);
+      this.clearExpiredStatement.run(Date.now());
+      return callback(null);
+    } catch (error) {
+      return callback(error);
+    }
+  }
+
+  touch(sid, value, callback = () => {}) {
+    try {
+      const expires = value.cookie?.expires ? new Date(value.cookie.expires).getTime() : Date.now() + (value.cookie?.maxAge || 8 * 60 * 60 * 1000);
+      this.touchStatement.run(expires, sid);
+      return callback(null);
+    } catch (error) {
+      return callback(error);
+    }
+  }
+
+  destroy(sid, callback = () => {}) {
+    try {
+      this.destroyStatement.run(sid);
+      return callback(null);
+    } catch (error) {
+      return callback(error);
+    }
+  }
+}
 
 function csrfTokenMiddleware(req, res, next) {
   if (!req.session.csrfToken) {
@@ -54,14 +115,16 @@ function requireRole(roles) {
 
 function canAccessReport(user, report) {
   if (!user || !report) return false;
-  return user.id === report.reporter_id || STAFF_ROLES.has(user.role);
+  if (user.id === report.reporter_id) return true;
+  if (user.role === 'super_admin') return true;
+  return STAFF_ROLES.has(user.role) && Boolean(user.organizationId) && user.organizationId === report.organization_id;
 }
 
 function audit(actorId, action, objectType, objectId, details = {}) {
   db.prepare(`
-    INSERT INTO audit_logs (actor_id, action, object_type, object_id, details)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(actorId || null, action, objectType, objectId ? String(objectId) : null, JSON.stringify(details));
+    INSERT INTO audit_logs (actor_id, organization_id, action, object_type, object_id, details)
+    VALUES (?, (SELECT organization_id FROM users WHERE id = ?), ?, ?, ?, ?)
+  `).run(actorId || null, actorId || null, action, objectType, objectId ? String(objectId) : null, JSON.stringify(details));
 }
 
 function safeOriginalName(name) {
@@ -77,6 +140,14 @@ async function validateAndStoreUploads(files, destination, maxBytes) {
       const detected = await fileTypeFromFile(file.path);
       if (!detected || !allowed.has(detected.mime) || file.size > maxBytes) {
         throw new Error(`Unsupported or oversized evidence file: ${safeOriginalName(file.originalname)}`);
+      }
+      if (process.env.EVIDENCE_SCANNER === 'clamscan') {
+        try {
+          await execFileAsync('clamscan', ['--no-summary', file.path], { timeout: 30000, windowsHide: true });
+        } catch (error) {
+          if (error.code === 1) throw new Error(`Malware scan rejected evidence file: ${safeOriginalName(file.originalname)}`);
+          throw new Error('The evidence malware scanner is unavailable. Please try again later.');
+        }
       }
       const storageName = `${crypto.randomUUID()}.${detected.ext}`;
       const target = path.join(destination, storageName);
@@ -107,6 +178,8 @@ function cleanupUploads(files) {
 module.exports = {
   ADMIN_ROLES,
   VERIFIER_ROLES,
+  STAFF_ROLES,
+  SQLiteSessionStore,
   audit,
   canAccessReport,
   cleanupUploads,

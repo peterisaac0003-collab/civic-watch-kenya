@@ -22,14 +22,26 @@
   </section>
   <aside class="detail-card review-panel">
     <p class="eyebrow">REVIEW DECISION</p><h2>Record an outcome</h2>
+    <% if (needsSecondReview && !independentReviewExists) { %><p class="review-warning">Independent review required: a different reviewer must first mark this report “Under verification” before a final outcome can be recorded.</p><% } else if (needsSecondReview) { %><p class="review-ready">A different reviewer has completed the initial review. You can now record the final outcome.</p><% } %>
+    <% if (canAssign) { %>
+      <section class="assignment-box" aria-labelledby="assignment-title">
+        <h3 id="assignment-title">Reviewer assignment</h3>
+        <form action="/review/<%= encodeURIComponent(report.public_id) %>/assign" method="post" class="stack-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Assign to<select name="reviewerId"><option value="">Unassigned</option><% reviewers.forEach((reviewer) => { %><option value="<%= reviewer.id %>" <%= report.assigned_reviewer_id === reviewer.id ? 'selected' : '' %>><%= reviewer.name %> — <%= reviewer.role.replaceAll('_', ' ') %> · <%= reviewer.organization_name %></option><% }) %></select></label>
+          <button class="button button-quiet button-full" type="submit">Save assignment</button>
+        </form>
+      </section>
+    <% } %>
     <% if (evidence.length) { %><h3>Evidence files</h3><ul class="evidence-list"><% evidence.forEach((item) => { %><li><a href="/evidence/<%= encodeURIComponent(item.public_id) %>"><%= item.original_name %></a><small><%= item.media_type %> · <%= Math.ceil(item.size_bytes / 1024) %> KB</small></li><% }) %></ul><% } else { %><p>No evidence files submitted.</p><% } %>
     <form action="/review/<%= encodeURIComponent(report.public_id) %>/verify" method="post" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>Outcome<select name="status" required><option value="under_verification">Under verification</option><option value="verified">Verified</option><option value="partially_verified">Partially verified</option><option value="unverified">Unverified</option><option value="rejected">Rejected</option><option value="duplicate">Duplicate</option></select></label>
-      <label>Reviewer notes <small>(required)</small><textarea name="notes" rows="5" minlength="10" maxlength="5000" required placeholder="Explain what supports the decision and what remains unknown."></textarea></label>
+      <label>Reviewer observation <small>(required)</small><textarea name="observation" rows="4" minlength="10" maxlength="5000" required placeholder="Record what you observed while reviewing the report and evidence. Separate direct observations from assumptions."></textarea></label>
+      <label>Decision rationale <small>(required)</small><textarea name="notes" rows="4" minlength="10" maxlength="5000" required placeholder="Explain why this outcome fits the available information and what remains unknown."></textarea></label>
       <button class="button button-primary button-full" type="submit">Save review decision</button>
     </form>
-    <% if (verifications.length) { %><h3>Review history</h3><ol class="history-list"><% verifications.forEach((item) => { %><li><strong><%= item.new_status.replaceAll('_', ' ') %></strong><span><%= item.reviewer_name %> · <%= item.created_at %></span><p><%= item.notes %></p></li><% }) %></ol><% } %>
+    <% if (verifications.length) { %><h3>Review history</h3><ol class="history-list"><% verifications.forEach((item) => { %><li><strong><%= item.new_status.replaceAll('_', ' ') %></strong><span><%= item.reviewer_name %> · <%= item.created_at %></span><p><b>Observation:</b> <%= item.reviewer_observation || 'Not recorded in this earlier review.' %></p><p><b>Decision rationale:</b> <%= item.notes %></p></li><% }) %></ol><% } %>
   </aside>
 </div>
 <%- include('partials/footer') %>
