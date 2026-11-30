@@ -1,10 +1,10 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
-<section class="auth-layout auth-layout-single auth-layout-community">
+<section class="auth-layout auth-layout-single auth-layout-community <%= dataSaver ? 'auth-no-photo' : '' %>">
   <div class="auth-aside">
     <p class="eyebrow">DATA SUBJECT REQUEST</p>
     <h1>Ask us to review your data request.</h1>
     <p>Choose access, correction, or deletion. An administrator will review your request and document a response in your request history.</p>
-    <a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a>
+    <% if (!dataSaver) { %><a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a><% } %>
   </div>
   <div class="form-card">
     <p class="eyebrow">PRIVATE REQUEST</p><h2>Submit a request</h2>

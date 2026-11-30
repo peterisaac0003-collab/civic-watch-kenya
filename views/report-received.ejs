@@ -1,11 +1,12 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="received-card">
   <div class="success-mark" aria-hidden="true">✓</div>
-  <p class="eyebrow">SUBMISSION RECEIVED</p>
-  <h1>Your report is recorded.</h1>
-  <p>It is a report of an observation, not a verified incident. An authorized human reviewer must assess it before any verification status can change.</p>
-  <div class="reference-box"><span>REPORT REFERENCE</span><strong><%= reportId %></strong><small>Save this reference to follow up. Current status: Pending review.</small></div>
-  <% if (anonymous) { %><p class="notice">This report was submitted anonymously. Keep the report reference; it is not linked to your account.</p><% } %>
-  <a class="button button-primary" href="<%= user ? (user.role === 'citizen' ? '/dashboard' : '/admin/dashboard') : '/' %>"><%= user ? 'Go to your portal' : 'Return home' %></a>
+  <p class="eyebrow"><%= t('SUBMISSION RECEIVED') %></p>
+  <h1><%= t('Your report is recorded.') %></h1>
+  <p><%= t('It is a report of an observation, not a verified incident. An authorized human reviewer must assess it before any verification status can change.') %></p>
+  <div class="reference-box"><span><%= t('REPORT REFERENCE') %></span><strong><%= reportId %></strong><small><%= t('Save this reference to follow up. Current status: Pending review.') %></small></div>
+  <% if (anonymous) { %><p class="notice"><%= t('This report was submitted anonymously. Keep the report reference; it is not linked to your account.') %></p><% } %>
+  <% if (user && !anonymous) { %><p><a class="text-link" href="/reports/<%= encodeURIComponent(reportId) %>"><%= t('View your private report and status updates') %></a></p><% } %>
+  <a class="button button-primary" href="<%= user ? (user.role === 'citizen' ? '/dashboard' : '/admin/dashboard') : '/' %>"><%= user ? t('Go to your portal') : t('Return home') %></a>
 </section>
 <%- include('partials/footer') %>

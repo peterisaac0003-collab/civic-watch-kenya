@@ -2,57 +2,57 @@
 <section class="hero">
   <div class="hero-copy">
     <p class="eyebrow">CIVIC DOCUMENTATION · KENYA</p>
-    <h1>Document what happened.<br><span>Help establish what is known.</span></h1>
-    <p class="hero-description">A neutral place to submit incident observations, preserve evidence and support careful, human-led verification.</p>
+    <h1><%= t('Document what happened.') %><br><span><%= t('Help establish what is known.') %></span></h1>
+    <p class="hero-description"><%= t('A neutral place to submit incident observations, preserve evidence and support careful, human-led verification.') %></p>
     <div class="hero-actions">
-      <a class="button button-primary" href="/report">Submit a report <span aria-hidden="true">→</span></a>
-      <a class="button button-quiet" href="/login">Reporter sign in</a>
+      <a class="button button-primary" href="/report"><%= t('Submit a report') %> <span aria-hidden="true">→</span></a>
+      <a class="button button-quiet" href="/login"><%= t('Reporter sign in') %></a>
     </div>
-    <p class="privacy-hint"><span aria-hidden="true">●</span> You may submit without publicly sharing your identity.</p>
+    <p class="privacy-hint"><span aria-hidden="true">●</span> <%= t('You may submit without publicly sharing your identity.') %></p>
   </div>
-  <figure class="hero-photo">
+  <% if (!dataSaver) { %><figure class="hero-photo">
     <img src="/assets/images/community-classroom.jpg" alt="A teacher working alongside children in a classroom in Mwingi, Kenya" fetchpriority="high">
     <figcaption><span>Everyday life matters.</span><a href="https://unsplash.com/photos/a-woman-standing-in-front-of-a-group-of-children-Xz5kTUYAu9A" target="_blank" rel="noreferrer">Photo: Oscar Omondi / Unsplash</a></figcaption>
-  </figure>
+  </figure><% } else { %><div class="hero-photo-placeholder"><span class="brand-mark" aria-hidden="true">CW</span><p><%= t('Everyday life matters.') %></p></div><% } %>
 </section>
 
 <section class="portal-choices" aria-label="Choose your CivicWatch portal">
   <article class="portal-card">
-    <p class="eyebrow">FOR THE COMMUNITY</p>
-    <h2>Reporter portal</h2>
-    <p>Submit an observation, add supporting evidence, and check the status of your reports.</p>
+    <p class="eyebrow"><%= t('FOR THE COMMUNITY') %></p>
+    <h2><%= t('Reporter portal') %></h2>
+    <p><%= t('Submit an observation, add supporting evidence, and check the status of your reports.') %></p>
     <div class="hero-actions"><a class="button button-primary" href="/login">Reporter sign in</a><a class="text-link" href="/register">Create account →</a></div>
   </article>
   <article class="portal-card portal-card-admin">
-    <p class="eyebrow">FOR AUTHORIZED STAFF</p>
-    <h2>Admin & review portal</h2>
-    <p>Review submissions, document observations, and manage reports within your assigned role.</p>
+    <p class="eyebrow"><%= t('FOR AUTHORIZED STAFF') %></p>
+    <h2><%= t('Admin & review portal') %></h2>
+    <p><%= t('Review submissions, document observations, and manage reports within your assigned role.') %></p>
     <div class="hero-actions"><a class="button button-primary" href="/admin/login">Admin sign in</a></div>
   </article>
 </section>
 
 <section class="community-story" aria-labelledby="community-story-title">
-  <img src="/assets/images/community-cleanup.jpg" alt="Community members taking part in a beach cleanup in Lamu County, Kenya" loading="lazy">
+  <% if (!dataSaver) { %><img src="/assets/images/community-cleanup.jpg" alt="Community members taking part in a beach cleanup in Lamu County, Kenya" loading="lazy"><% } else { %><div class="community-placeholder" aria-hidden="true">CW</div><% } %>
   <div>
-    <p class="eyebrow">PEACE IN EVERYDAY LIFE</p>
-    <h2 id="community-story-title">Strong communities are built together.</h2>
-    <p>CivicWatch is here to help people document concerns carefully while recognizing the everyday work that keeps communities connected.</p>
-    <a href="https://www.pexels.com/photo/people-on-sandy-beach-12079506/" target="_blank" rel="noreferrer" class="image-credit">Photo: Twilight Kenya / Pexels · Lamu County</a>
+    <p class="eyebrow"><%= t('PEACE IN EVERYDAY LIFE') %></p>
+    <h2 id="community-story-title"><%= t('Strong communities are built together.') %></h2>
+    <p><%= t('CivicWatch is here to help people document concerns carefully while recognizing the everyday work that keeps communities connected.') %></p>
+    <% if (!dataSaver) { %><a href="https://www.pexels.com/photo/people-on-sandy-beach-12079506/" target="_blank" rel="noreferrer" class="image-credit">Photo: Twilight Kenya / Pexels · Lamu County</a><% } %>
   </div>
 </section>
 
 <section class="principles" aria-label="Platform principles">
-  <article><span class="principle-number">01</span><h2>Report carefully</h2><p>Separate what you personally observed from what you heard from others.</p></article>
-  <article><span class="principle-number">02</span><h2>Verify with people</h2><p>Only authorized human reviewers can change a report's verification status.</p></article>
-  <article><span class="principle-number">03</span><h2>Protect people</h2><p>Reporter identity and evidence are private by default, not shown on public pages.</p></article>
+  <article><span class="principle-number">01</span><h2><%= t('Report carefully') %></h2><p><%= t('Separate what you personally observed from what you heard from others.') %></p></article>
+  <article><span class="principle-number">02</span><h2><%= t('Verify with people') %></h2><p><%= t("Only authorized human reviewers can change a report's verification status.") %></p></article>
+  <article><span class="principle-number">03</span><h2><%= t('Protect people') %></h2><p><%= t('Reporter identity and evidence are private by default, not shown on public pages.') %></p></article>
 </section>
 
 <section class="status-band">
-  <div><p class="eyebrow">CLEAR ACCOUNTABILITY</p><h2>A report is not a verified incident.</h2><p>Submissions remain pending until an authorized reviewer examines the available information. Unverified claims are never presented as confirmed facts.</p></div>
+  <div><p class="eyebrow"><%= t('CLEAR ACCOUNTABILITY') %></p><h2><%= t('A report is not a verified incident.') %></h2><p><%= t('Submissions remain pending until an authorized reviewer examines the available information. Unverified claims are never presented as confirmed facts.') %></p></div>
   <div class="status-list">
-    <span><i class="status-dot dot-pending"></i> Pending review</span>
-    <span><i class="status-dot dot-verified"></i> Verified by a human</span>
-    <span><i class="status-dot dot-partial"></i> Partially verified</span>
+    <span><i class="status-dot dot-pending"></i> <%= t('Pending review') %></span>
+    <span><i class="status-dot dot-verified"></i> <%= t('Verified by a human') %></span>
+    <span><i class="status-dot dot-partial"></i> <%= t('Partially verified') %></span>
   </div>
 </section>
 <%- include('partials/footer') %>

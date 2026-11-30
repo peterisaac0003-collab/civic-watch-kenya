@@ -1,0 +1,14 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="form-page-heading"><p class="eyebrow"><%= t('YOUR ACCOUNT') %></p><h1><%= t('Preferences') %></h1><p><%= t('Choose your language, reduce image and map downloads, and control report status email.') %></p></section>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<section class="form-card settings-card">
+  <form action="/settings" method="post" class="stack-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label><%= t('Language') %><select name="language"><option value="en" <%= settings.preferred_language === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= settings.preferred_language === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>
+    <label class="setting-check"><input type="checkbox" name="dataSaver" <%= settings.data_saver ? 'checked' : '' %>> <%= t('Use less data') %> <small><%= t('Hide community photos and skip the interactive map. Text and report forms remain available.') %></small></label>
+    <label class="setting-check"><input type="checkbox" name="emailNotifications" <%= settings.email_notifications ? 'checked' : '' %>> <%= t('Email me when a reviewer changes my report status') %> <small><%= t('Messages contain only the report reference and status, not incident details.') %></small></label>
+    <p class="settings-delivery"><%= emailReady ? t('Email delivery is configured.') : t('Email delivery needs RESEND_API_KEY and EMAIL_FROM in the server environment before notices can be sent.') %></p>
+    <button class="button button-primary" type="submit"><%= t('Save preferences') %></button>
+  </form>
+</section>
+<%- include('partials/footer') %>

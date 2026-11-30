@@ -1,0 +1,6 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="auth-layout auth-layout-single">
+  <div class="auth-aside"><p class="eyebrow">CIVICWATCH STAFF</p><h1>Join your organization’s review team.</h1><p>You were invited as <strong><%= invite.role.replaceAll('_', ' ') %></strong><% if (invite.organization_name) { %> at <strong><%= invite.organization_name %></strong><% } %>.</p></div>
+  <div class="form-card"><p class="eyebrow">INVITED ACCOUNT</p><h2>Set your password</h2><p><%= invite.name %> · <%= invite.email %></p><% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %><form method="post" action="/staff/invite/<%= encodeURIComponent(token) %>" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><label>Password<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"><small>Use at least 12 characters.</small></label><label>Confirm password<input name="confirmPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label><button class="button button-primary button-full" type="submit">Activate staff account</button></form></div>
+</section>
+<%- include('partials/footer') %>

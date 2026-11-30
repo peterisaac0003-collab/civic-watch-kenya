@@ -1,24 +1,24 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
-<section class="auth-layout auth-layout-single auth-layout-community">
+<section class="auth-layout auth-layout-single auth-layout-community <%= dataSaver ? 'auth-no-photo' : '' %>">
   <div class="auth-aside">
-    <p class="eyebrow"><%= portal === 'admin' ? 'STAFF & ADMIN PORTAL' : 'REPORTER PORTAL' %></p>
-    <h1><%= portal === 'admin' ? 'Welcome, reviewer.' : 'Welcome back.' %></h1>
-    <p><%= portal === 'admin' ? 'Sign in to review community reports, document observations, and manage your authorized workspace.' : 'Sign in to submit reports and follow their review status.' %></p>
-    <a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a>
+    <p class="eyebrow"><%= portal === 'admin' ? t('STAFF & ADMIN PORTAL') : t('REPORTER PORTAL') %></p>
+    <h1><%= portal === 'admin' ? t('Welcome, reviewer.') : t('Welcome back.') %></h1>
+    <p><%= portal === 'admin' ? t('Sign in to review community reports, document observations, and manage your authorized workspace.') : t('Sign in to submit reports and follow their review status.') %></p>
+    <% if (!dataSaver) { %><a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a><% } %>
   </div>
   <div class="form-card">
-    <p class="eyebrow"><%= portal === 'admin' ? 'AUTHORIZED STAFF' : 'YOUR ACCOUNT' %></p><h2><%= portal === 'admin' ? 'Admin sign in' : 'Reporter sign in' %></h2>
+    <p class="eyebrow"><%= portal === 'admin' ? t('AUTHORIZED STAFF') : t('YOUR ACCOUNT') %></p><h2><%= portal === 'admin' ? t('Admin sign in') : t('Reporter sign in') %></h2>
     <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
     <form method="post" action="<%= portal === 'admin' ? '/admin/login' : '/login' %>" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>Email address<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
-      <button class="button button-primary button-full" type="submit">Sign in</button>
+      <button class="button button-primary button-full" type="submit"><%= t('Sign in') %></button>
     </form>
     <% if (portal === 'admin') { %>
-      <p class="form-footnote">Reporter? <a href="/login">Go to reporter sign in</a></p>
+      <p class="form-footnote"><%= t('Reporter?') %> <a href="/login"><%= t('Go to reporter sign in') %></a></p>
     <% } else { %>
-      <p class="form-footnote">New to CivicWatch? <a href="/register">Create a reporter account</a><br>Staff member? <a href="/admin/login">Go to admin sign in</a></p>
+      <p class="form-footnote"><%= t('New to CivicWatch?') %> <a href="/register"><%= t('Create a reporter account') %></a><br><%= t('Staff member?') %> <a href="/admin/login"><%= t('Go to admin sign in') %></a></p>
     <% } %>
   </div>
 </section>

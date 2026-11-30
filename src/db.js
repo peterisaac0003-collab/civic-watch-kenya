@@ -35,6 +35,10 @@ db.exec(`
     name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    email_notifications INTEGER NOT NULL DEFAULT 0 CHECK (email_notifications IN (0, 1)),
+    preferred_language TEXT NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'sw')),
+    data_saver INTEGER NOT NULL DEFAULT 0 CHECK (data_saver IN (0, 1)),
     role TEXT NOT NULL DEFAULT 'citizen'
       CHECK (role IN ('citizen', 'field_officer', 'analyst', 'org_admin', 'super_admin')),
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -105,6 +109,7 @@ db.exec(`
     previous_status TEXT NOT NULL,
     new_status TEXT NOT NULL,
     reviewer_observation TEXT NOT NULL DEFAULT '',
+    reporter_message TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -123,6 +128,18 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id),
     message TEXT NOT NULL,
     read_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS staff_invites (
+    id INTEGER PRIMARY KEY,
+    organization_id INTEGER REFERENCES organizations(id),
+    invited_by INTEGER NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    email TEXT NOT NULL COLLATE NOCASE,
+    role TEXT NOT NULL CHECK (role IN ('field_officer', 'analyst', 'org_admin')),
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    accepted_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE TABLE IF NOT EXISTS web_sessions (
@@ -152,6 +169,22 @@ db.exec(`
 const verificationColumns = db.pragma('table_info(verifications)');
 if (!verificationColumns.some((column) => column.name === 'reviewer_observation')) {
   db.exec("ALTER TABLE verifications ADD COLUMN reviewer_observation TEXT NOT NULL DEFAULT ''");
+}
+if (!verificationColumns.some((column) => column.name === 'reporter_message')) {
+  db.exec("ALTER TABLE verifications ADD COLUMN reporter_message TEXT NOT NULL DEFAULT ''");
+}
+const userColumns = db.pragma('table_info(users)');
+if (!userColumns.some((column) => column.name === 'is_active')) {
+  db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))');
+}
+if (!userColumns.some((column) => column.name === 'email_notifications')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_notifications INTEGER NOT NULL DEFAULT 0 CHECK (email_notifications IN (0, 1))');
+}
+if (!userColumns.some((column) => column.name === 'preferred_language')) {
+  db.exec("ALTER TABLE users ADD COLUMN preferred_language TEXT NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'sw'))");
+}
+if (!userColumns.some((column) => column.name === 'data_saver')) {
+  db.exec('ALTER TABLE users ADD COLUMN data_saver INTEGER NOT NULL DEFAULT 0 CHECK (data_saver IN (0, 1))');
 }
 const reportColumns = db.pragma('table_info(reports)');
 if (!reportColumns.some((column) => column.name === 'organization_id')) {

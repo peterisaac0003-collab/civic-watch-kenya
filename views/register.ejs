@@ -1,23 +1,25 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
-<section class="auth-layout auth-layout-community">
+<section class="auth-layout auth-layout-community <%= dataSaver ? 'auth-no-photo' : '' %>">
   <div class="auth-aside">
-    <p class="eyebrow">JOIN CIVICWATCH</p>
-    <h1>Make careful reporting easier.</h1>
-    <p>Registered reporters can follow the review status of their submissions. Your account is not displayed on public pages.</p>
-    <div class="aside-note">All new accounts begin with the reporter role. Staff access is granted separately by an administrator.</div>
-    <a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a>
+    <p class="eyebrow"><%= t('JOIN CIVICWATCH') %></p>
+    <h1><%= t('Make careful reporting easier.') %></h1>
+    <p><%= t('Registered reporters can follow the review status of their submissions. Your account is not displayed on public pages.') %></p>
+    <div class="aside-note"><%= t('All new accounts begin with the reporter role. Staff access is granted separately by an administrator.') %></div>
+    <% if (!dataSaver) { %><a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a><% } %>
   </div>
   <div class="form-card">
-    <p class="eyebrow">REPORTER ACCOUNT</p><h2>Create your account</h2>
+    <p class="eyebrow">REPORTER ACCOUNT</p><h2><%= t('Create your account') %></h2>
     <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
     <form method="post" action="/register" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label>Full name<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
-      <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
-      <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"><small>Use at least 12 characters.</small></label>
-      <button class="button button-primary button-full" type="submit">Create account</button>
+      <label><%= t('Full name') %><input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
+      <label><%= t('Email address') %><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+      <label><%= t('Password') %><input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"><small><%= t('Use at least 12 characters.') %></small></label>
+      <label>Language<select name="language"><option value="en" <%= language === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= language === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>
+      <label class="setting-check"><input type="checkbox" name="emailNotifications"><%= t('Email me when a reviewer changes my report status') %><small>You can change this later in Preferences.</small></label>
+      <button class="button button-primary button-full" type="submit"><%= t('Create account') %></button>
     </form>
-    <p class="form-footnote">Already registered? <a href="/login">Sign in</a></p>
+    <p class="form-footnote"><%= t('Already registered?') %> <a href="/login"><%= t('Sign in') %></a></p>
   </div>
 </section>
 <%- include('partials/footer') %>

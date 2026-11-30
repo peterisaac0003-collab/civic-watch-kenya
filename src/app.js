@@ -10,6 +10,7 @@ const multer = require('multer');
 const { rateLimit } = require('express-rate-limit');
 const { z } = require('zod');
 const { db } = require('./db');
+const { translate } = require('./i18n');
 const {
   ADMIN_ROLES,
   VERIFIER_ROLES,
@@ -90,6 +91,22 @@ app.use((req, res, next) => {
   }
   res.locals.user = req.session.user || null;
   res.locals.csrfToken = req.session.csrfToken;
+  const preferences = req.session.user
+    ? db.prepare('SELECT is_active, email_notifications, preferred_language, data_saver FROM users WHERE id = ?').get(req.session.user.id)
+    : null;
+  if (req.session.user && (!preferences || !preferences.is_active)) {
+    req.session.destroy(() => {});
+    if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Your account is inactive.' });
+    return res.redirect(req.path.startsWith('/admin') || req.path.startsWith('/review') ? '/admin/login' : '/login');
+  }
+  if (req.session.user && preferences) {
+    req.session.user.language = preferences.preferred_language;
+    req.session.user.dataSaver = Boolean(preferences.data_saver);
+  }
+  res.locals.language = preferences?.preferred_language || req.session.language || 'en';
+  res.locals.dataSaver = preferences ? Boolean(preferences.data_saver) : Boolean(req.session.dataSaver);
+  res.locals.t = (text) => translate(res.locals.language, text);
+  res.locals.currentPath = req.originalUrl;
   next();
 });
 
@@ -167,7 +184,7 @@ const reportSchema = z.object({
 });
 
 const userByEmail = db.prepare(`
-  SELECT id, name, email, password_hash, role, organization_id
+  SELECT id, name, email, password_hash, role, organization_id, is_active, preferred_language, data_saver
   FROM users WHERE email = ? COLLATE NOCASE
 `);
 const categoriesQuery = db.prepare('SELECT id, name FROM categories WHERE active = 1 ORDER BY name');
@@ -239,7 +256,7 @@ async function authenticatePortal(req, res, portal) {
   const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   const user = userByEmail.get(email);
-  const validPassword = user && password.length <= 128 && await bcrypt.compare(password, user.password_hash);
+  const validPassword = user && user.is_active && password.length <= 128 && await bcrypt.compare(password, user.password_hash);
   const allowed = portal === 'admin'
     ? user && STAFF_ROLES.has(user.role)
     : user?.role === 'citizen';
@@ -253,7 +270,9 @@ async function authenticatePortal(req, res, portal) {
       name: user.name,
       email: user.email,
       role: user.role,
-      organizationId: user.organization_id
+      organizationId: user.organization_id,
+      language: user.preferred_language,
+      dataSaver: Boolean(user.data_saver)
     };
     req.session.csrfToken = crypto.randomBytes(32).toString('hex');
     audit(user.id, 'user.login', 'user', user.id, { portal });
@@ -274,6 +293,38 @@ function reportSummary(report) {
     createdAt: report.created_at,
     evidenceCount: db.prepare('SELECT COUNT(*) AS count FROM evidence WHERE report_id = ?').get(report.id).count
   };
+}
+
+async function sendEmail(to, subject, text) {
+  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) return false;
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      from: process.env.EMAIL_FROM,
+      to: [to],
+      subject,
+      text
+    }),
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error(`Status email delivery failed with HTTP ${response.status}`);
+  return true;
+}
+
+async function sendReporterStatusEmail(recipient, reportId, status, language) {
+  const swahili = language === 'sw';
+  const readableStatus = status.replaceAll('_', ' ');
+  return sendEmail(
+    recipient.email,
+    swahili ? `Taarifa ya ripoti ${reportId}` : `Update for report ${reportId}`,
+    swahili
+      ? `Hali ya ripoti yako ${reportId} imebadilika kuwa: ${readableStatus}. Ingia kwenye akaunti yako ya CivicWatch ili kuona ujumbe wa mkaguzi. Ujumbe huu hauna maelezo ya tukio.`
+      : `The status of your report ${reportId} is now: ${readableStatus}. Sign in to CivicWatch to view the reviewer's message. This email does not include incident details.`
+  );
 }
 
 function dashboardData(user) {
@@ -414,16 +465,18 @@ async function submitReport(req, res, asJson) {
   }
 }
 
-function verificationAction(req, res, report) {
+async function verificationAction(req, res, report) {
   const schema = z.object({
     status: z.enum(['under_verification', 'verified', 'partially_verified', 'unverified', 'rejected', 'duplicate']),
     observation: z.string().trim().min(10).max(5000).optional().or(z.literal('')),
+    reporterMessage: z.string().trim().max(1000).optional().or(z.literal('')),
     notes: z.string().trim().min(10).max(5000)
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'A valid status and verification note of at least 10 characters are required.' });
   const { status, notes } = parsed.data;
   const observation = parsed.data.observation || notes;
+  const reporterMessage = parsed.data.reporterMessage || '';
   if (status !== 'under_verification' && requiresSecondReview(report)) {
     const independentReviewExists = db.prepare(`
       SELECT 1 FROM verifications
@@ -450,9 +503,9 @@ function verificationAction(req, res, report) {
     db.prepare('UPDATE reports SET status = ?, incident_id = COALESCE(?, incident_id) WHERE id = ?')
       .run(status, incidentId, report.id);
     db.prepare(`
-      INSERT INTO verifications (report_id, reviewer_id, previous_status, new_status, reviewer_observation, notes)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(report.id, req.session.user.id, report.status, status, observation, notes);
+      INSERT INTO verifications (report_id, reviewer_id, previous_status, new_status, reviewer_observation, reporter_message, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(report.id, req.session.user.id, report.status, status, observation, reporterMessage, notes);
     audit(req.session.user.id, 'report.status_changed', 'report', report.public_id, {
       from: report.status,
       to: status
@@ -460,6 +513,17 @@ function verificationAction(req, res, report) {
     return db.prepare('SELECT public_id FROM incidents WHERE id = ?').get(incidentId)?.public_id || null;
   });
   const incidentId = apply();
+  if (report.reporter_id && report.status !== status) {
+    const recipient = db.prepare('SELECT email, email_notifications, preferred_language FROM users WHERE id = ? AND is_active = 1')
+      .get(report.reporter_id);
+    if (recipient?.email_notifications) {
+      try {
+        await sendReporterStatusEmail(recipient, report.public_id, status, recipient.preferred_language);
+      } catch (error) {
+        console.error('Reporter status email delivery failed:', error.message);
+      }
+    }
+  }
   if (req.is('application/x-www-form-urlencoded')) {
     req.session.notice = `Review decision saved: ${status.replaceAll('_', ' ')}.`;
     return res.redirect(`/review/${encodeURIComponent(report.public_id)}`);
@@ -490,21 +554,24 @@ app.get('/report', (req, res) => res.render('report-form', {
 app.post('/report', reportLimiter, upload.array('evidence', 5), (req, res) => submitReport(req, res, false));
 
 app.get('/register', (req, res) => res.render('register', { title: 'Create account', error: null }));
-app.post('/register', authLimiter, async (req, res) => {  7 
+app.post('/register', authLimiter, async (req, res) => {
   const parsed = z.object({
     name: z.string().trim().min(2).max(100),
     email: z.string().trim().email().max(254),
-    password: z.string().min(12).max(128)
+    password: z.string().min(12).max(128),
+    language: z.enum(['en', 'sw']).default('en'),
+    emailNotifications: z.preprocess((value) => value === 'on', z.boolean()).default(false)
   }).safeParse(req.body);
   if (!parsed.success) return res.status(400).render('register', {
     title: 'Create account',
     error: 'Enter a name, valid email, and password with at least 12 characters.'
   });
-  const { name, email, password } = parsed.data;
+  const { name, email, password, language, emailNotifications } = parsed.data;
   try {
     const passwordHash = await bcrypt.hash(password, 12);
-    const inserted = db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)').run(name, email, passwordHash, 'citizen');
-    const user = { id: Number(inserted.lastInsertRowid), name, email, role: 'citizen' };
+    const inserted = db.prepare('INSERT INTO users (name, email, password_hash, role, email_notifications, preferred_language) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(name, email, passwordHash, 'citizen', emailNotifications ? 1 : 0, language);
+    const user = { id: Number(inserted.lastInsertRowid), name, email, role: 'citizen', language, dataSaver: false };
     req.session.regenerate((error) => {
       if (error) return res.status(500).render('error', { title: 'Account error', message: 'Your account was created, but your session could not be started. Please log in.' });
       req.session.user = user;
@@ -551,6 +618,183 @@ app.get('/dashboard', requireAuth, (req, res) => {
     isSuperAdmin: false,
     isAdminPortal: false
   });
+});
+
+app.get('/reports/:publicId', requireRole(new Set(['citizen'])), (req, res) => {
+  const report = getReport(req.params.publicId);
+  if (!report || report.reporter_id !== req.session.user.id || report.anonymous) {
+    return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found in your account.' });
+  }
+  const evidence = db.prepare('SELECT public_id, original_name, media_type, size_bytes FROM evidence WHERE report_id = ?').all(report.id);
+  const history = db.prepare(`
+    SELECT v.previous_status, v.new_status, v.reporter_message, v.created_at
+    FROM verifications v WHERE v.report_id = ? ORDER BY v.created_at DESC
+  `).all(report.id);
+  res.render('report-detail', { title: report.public_id, report, evidence, history });
+});
+
+app.get('/settings', requireAuth, (req, res) => {
+  const settings = db.prepare('SELECT email_notifications, preferred_language, data_saver FROM users WHERE id = ?').get(req.session.user.id);
+  res.render('settings', {
+    title: 'Preferences',
+    settings,
+    emailReady: Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM),
+    notice: req.session.notice || null
+  });
+  delete req.session.notice;
+});
+app.post('/preferences', (req, res) => {
+  const parsed = z.object({
+    language: z.enum(['en', 'sw']).default('en'),
+    dataSaver: z.preprocess((value) => value === 'on' || value === true, z.boolean()).default(false),
+    returnTo: z.string().max(500).optional()
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).render('error', { title: 'Invalid preferences', message: 'Choose a supported language and try again.' });
+  const { language, dataSaver } = parsed.data;
+  if (req.session.user) {
+    db.prepare('UPDATE users SET preferred_language = ?, data_saver = ? WHERE id = ?').run(language, dataSaver ? 1 : 0, req.session.user.id);
+    req.session.user.language = language;
+    req.session.user.dataSaver = dataSaver;
+  } else {
+    req.session.language = language;
+    req.session.dataSaver = dataSaver;
+  }
+  const returnTo = parsed.data.returnTo || '/';
+  res.redirect(returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
+});
+app.post('/settings', requireAuth, (req, res) => {
+  const parsed = z.object({
+    language: z.enum(['en', 'sw']),
+    dataSaver: z.preprocess((value) => value === 'on' || value === true, z.boolean()),
+    emailNotifications: z.preprocess((value) => value === 'on' || value === true, z.boolean())
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).render('error', { title: 'Invalid preferences', message: 'Choose a supported language and try again.' });
+  db.prepare('UPDATE users SET preferred_language = ?, data_saver = ?, email_notifications = ? WHERE id = ?')
+    .run(parsed.data.language, parsed.data.dataSaver ? 1 : 0, parsed.data.emailNotifications ? 1 : 0, req.session.user.id);
+  req.session.user.language = parsed.data.language;
+  req.session.user.dataSaver = parsed.data.dataSaver;
+  req.session.notice = 'Your preferences were saved.';
+  res.redirect('/settings');
+});
+
+app.get('/admin/staff', requireRole(ADMIN_ROLES), (req, res) => {
+  const isSuperAdmin = req.session.user.role === 'super_admin';
+  const organizationId = isSuperAdmin ? null : req.session.user.organizationId;
+  const staff = db.prepare(`
+    SELECT u.id, u.name, u.email, u.role, u.is_active, u.created_at, o.name AS organization_name
+    FROM users u LEFT JOIN organizations o ON o.id = u.organization_id
+    WHERE u.role IN ('field_officer', 'analyst', 'org_admin') AND (? = 1 OR u.organization_id = ?)
+    ORDER BY o.name, u.role, u.name
+  `).all(isSuperAdmin ? 1 : 0, organizationId || -1);
+  const organizations = isSuperAdmin ? db.prepare('SELECT id, name FROM organizations ORDER BY name').all() : [];
+  const invites = db.prepare(`
+    SELECT i.id, i.name, i.email, i.role, i.expires_at, o.name AS organization_name
+    FROM staff_invites i LEFT JOIN organizations o ON o.id = i.organization_id
+    WHERE i.accepted_at IS NULL AND i.expires_at > datetime('now') AND (? = 1 OR i.organization_id = ?)
+    ORDER BY i.created_at DESC LIMIT 100
+  `).all(isSuperAdmin ? 1 : 0, organizationId || -1);
+  const inviteLink = req.session.staffInviteLink || null;
+  delete req.session.staffInviteLink;
+  const notice = req.session.notice || null;
+  delete req.session.notice;
+  res.render('staff', { title: 'Staff management', staff, organizations, invites, isSuperAdmin, inviteLink, notice, emailReady: Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM) });
+});
+
+app.post('/admin/staff/invite', requireRole(ADMIN_ROLES), async (req, res, next) => {
+  const parsed = z.object({
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email().max(254),
+    role: z.enum(['field_officer', 'analyst', 'org_admin']),
+    organizationId: z.preprocess((value) => value === '' || value === undefined ? undefined : Number(value), z.number().int().positive().optional())
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).render('error', { title: 'Invalid invitation', message: 'Enter a name, valid email, and staff role.' });
+  const isSuperAdmin = req.session.user.role === 'super_admin';
+  if (parsed.data.role === 'org_admin' && !isSuperAdmin) {
+    return res.status(403).render('error', { title: 'Access denied', message: 'Only a superadmin can invite organization admins.' });
+  }
+  const organizationId = isSuperAdmin ? parsed.data.organizationId : req.session.user.organizationId;
+  const organization = organizationId ? db.prepare('SELECT id FROM organizations WHERE id = ?').get(organizationId) : null;
+  if (!organization || (!isSuperAdmin && organizationId !== req.session.user.organizationId)) {
+    return res.status(400).render('error', { title: 'Choose an organization', message: 'Select a valid organization for this staff invitation.' });
+  }
+  if (db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(parsed.data.email)
+    || db.prepare("SELECT 1 FROM staff_invites WHERE email = ? COLLATE NOCASE AND accepted_at IS NULL AND expires_at > datetime('now')").get(parsed.data.email)) {
+    return res.status(409).render('error', { title: 'Email already in use', message: 'An account or active invitation already uses that email.' });
+  }
+  const token = crypto.randomBytes(32).toString('base64url');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  db.prepare(`INSERT INTO staff_invites (organization_id, invited_by, name, email, role, token_hash, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, datetime('now', '+48 hours'))`)
+    .run(organizationId, req.session.user.id, parsed.data.name, parsed.data.email, parsed.data.role, tokenHash);
+  audit(req.session.user.id, 'staff.invited', 'staff_invite', parsed.data.email, { role: parsed.data.role, organizationId });
+  const origin = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  req.session.staffInviteLink = `${origin}/staff/invite/${token}`;
+  req.session.notice = 'Invitation created. The link expires in 48 hours.';
+  if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
+    try {
+      await sendEmail(parsed.data.email, 'CivicWatch staff invitation',
+        `Hello ${parsed.data.name},\n\nYou have been invited to CivicWatch as ${parsed.data.role.replaceAll('_', ' ')}. Accept the invitation and set your password within 48 hours:\n\n${req.session.staffInviteLink}\n\nIf you were not expecting this invitation, you can ignore this message.`);
+      req.session.notice = 'Invitation email sent. The one-time link is also available below.';
+    } catch (error) {
+      console.error('Staff invitation email delivery failed:', error.message);
+    }
+  }
+  res.redirect('/admin/staff');
+});
+
+app.post('/admin/staff/:id/status', requireRole(ADMIN_ROLES), (req, res) => {
+  const id = Number(req.params.id);
+  const isSuperAdmin = req.session.user.role === 'super_admin';
+  const active = req.body.active === 'true' ? 1 : 0;
+  if (!Number.isSafeInteger(id) || id === req.session.user.id) return res.status(400).render('error', { title: 'Invalid staff update', message: 'You cannot change your own account status here.' });
+  const staff = db.prepare(`SELECT id, role, organization_id, is_active FROM users WHERE id = ? AND role IN ('field_officer', 'analyst', 'org_admin') AND (? = 1 OR organization_id = ?)`)
+    .get(id, isSuperAdmin ? 1 : 0, req.session.user.organizationId || -1);
+  if (!staff) return res.status(404).render('error', { title: 'Staff account not found', message: 'This staff account is outside your organization or unavailable.' });
+  if (!isSuperAdmin && staff.role === 'org_admin') return res.status(403).render('error', { title: 'Access denied', message: 'Only a superadmin can deactivate an organization admin.' });
+  if (!active && staff.role === 'org_admin') {
+    const activeAdmins = db.prepare("SELECT COUNT(*) AS count FROM users WHERE organization_id = ? AND role = 'org_admin' AND is_active = 1").get(staff.organization_id).count;
+    if (activeAdmins <= 1) return res.status(409).render('error', { title: 'Keep an active administrator', message: 'Each organization must keep at least one active organization admin.' });
+  }
+  db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(active, id);
+  audit(req.session.user.id, active ? 'staff.activated' : 'staff.deactivated', 'user', id, { role: staff.role });
+  req.session.notice = active ? 'Staff account activated.' : 'Staff account deactivated.';
+  res.redirect('/admin/staff');
+});
+
+app.get('/staff/invite/:token', (req, res) => {
+  const tokenHash = crypto.createHash('sha256').update(req.params.token).digest('hex');
+  const invite = db.prepare(`SELECT i.email, i.name, i.role, o.name AS organization_name FROM staff_invites i
+    LEFT JOIN organizations o ON o.id = i.organization_id
+    WHERE i.token_hash = ? AND i.accepted_at IS NULL AND i.expires_at > datetime('now')`).get(tokenHash);
+  if (!invite) return res.status(404).render('error', { title: 'Invitation unavailable', message: 'This invitation has expired or was already accepted.' });
+  res.render('staff-invite', { title: 'Accept staff invitation', invite, token: req.params.token, error: null });
+});
+app.post('/staff/invite/:token', authLimiter, async (req, res) => {
+  const tokenHash = crypto.createHash('sha256').update(req.params.token).digest('hex');
+  const invite = db.prepare(`SELECT * FROM staff_invites WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > datetime('now')`).get(tokenHash);
+  if (!invite) return res.status(404).render('error', { title: 'Invitation unavailable', message: 'This invitation has expired or was already accepted.' });
+  const parsed = z.object({ password: z.string().min(12).max(128), confirmPassword: z.string().min(12).max(128) }).safeParse(req.body);
+  if (!parsed.success || parsed.data.password !== parsed.data.confirmPassword) {
+    return res.status(400).render('staff-invite', { title: 'Accept staff invitation', invite, token: req.params.token, error: 'Passwords must match and contain at least 12 characters.' });
+  }
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  const accept = db.transaction(() => {
+    const current = db.prepare('SELECT accepted_at, expires_at FROM staff_invites WHERE id = ?').get(invite.id);
+    if (!current || current.accepted_at || current.expires_at <= new Date().toISOString().replace('T', ' ').slice(0, 19)) return false;
+    const inserted = db.prepare(`INSERT INTO users (organization_id, name, email, password_hash, role)
+      VALUES (?, ?, ?, ?, ?)`)
+      .run(invite.organization_id, invite.name, invite.email, passwordHash, invite.role);
+    db.prepare("UPDATE staff_invites SET accepted_at = datetime('now') WHERE id = ?").run(invite.id);
+    audit(invite.invited_by, 'staff.invitation_accepted', 'user', inserted.lastInsertRowid, { role: invite.role });
+    return true;
+  });
+  try {
+    if (!accept()) return res.status(410).render('error', { title: 'Invitation expired', message: 'Request a new invitation from your organization admin.' });
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).render('error', { title: 'Email already in use', message: 'An account already uses this email.' });
+    throw error;
+  }
+  res.redirect('/admin/login');
 });
 
 app.get('/admin/dashboard', requireRole(STAFF_ROLES), (req, res) => {
@@ -612,7 +856,7 @@ app.get('/review/:publicId', requireRole(STAFF_ROLES), (req, res) => {
   if (!canView) return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found.' });
   const evidence = db.prepare('SELECT public_id, original_name, media_type, size_bytes FROM evidence WHERE report_id = ?').all(report.id);
   const verifications = db.prepare(`
-    SELECT v.new_status, v.reviewer_observation, v.notes, v.created_at, u.name AS reviewer_name
+    SELECT v.new_status, v.reviewer_observation, v.reporter_message, v.notes, v.created_at, u.name AS reviewer_name
     FROM verifications v JOIN users u ON u.id = v.reviewer_id
     WHERE v.report_id = ? ORDER BY v.created_at DESC
   `).all(report.id);
@@ -620,7 +864,7 @@ app.get('/review/:publicId', requireRole(STAFF_ROLES), (req, res) => {
     ? db.prepare(`
       SELECT u.id, u.name, u.role, o.name AS organization_name
       FROM users u JOIN organizations o ON o.id = u.organization_id
-      WHERE u.role IN ('field_officer', 'org_admin', 'super_admin')
+      WHERE u.is_active = 1 AND u.role IN ('field_officer', 'org_admin', 'super_admin')
         AND (? = 1 OR u.organization_id = ?)
       ORDER BY o.name, u.name
     `).all(req.session.user.role === 'super_admin' ? 1 : 0, report.organization_id || req.session.user.organizationId || -1)
@@ -649,7 +893,7 @@ app.post('/review/:publicId/assign', requireRole(ADMIN_ROLES), (req, res) => {
   }
   const reviewer = reviewerId === null ? null : db.prepare(`
     SELECT id, name, role, organization_id FROM users
-    WHERE id = ? AND role IN ('field_officer', 'org_admin', 'super_admin')
+    WHERE id = ? AND is_active = 1 AND role IN ('field_officer', 'org_admin', 'super_admin')
   `).get(reviewerId);
   if (reviewerId !== null && (!reviewer || !reviewer.organization_id)) {
     return res.status(400).render('error', { title: 'Invalid assignment', message: 'Choose an active reviewer who belongs to an organization.' });
@@ -671,7 +915,7 @@ app.post('/review/:publicId/assign', requireRole(ADMIN_ROLES), (req, res) => {
   res.redirect(`/review/${encodeURIComponent(report.public_id)}`);
 });
 
-app.post('/review/:publicId/verify', requireRole(VERIFIER_ROLES), (req, res) => {
+app.post('/review/:publicId/verify', requireRole(VERIFIER_ROLES), async (req, res) => {
   const report = getReport(req.params.publicId);
   if (!report || !canWorkOnReport(req.session.user, report)) return res.status(404).json({ error: 'Report not found.' });
   return verificationAction(req, res, report);
@@ -781,12 +1025,12 @@ app.post('/api/v1/auth/login', authLimiter, async (req, res) => {
   const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   const user = userByEmail.get(email);
-  if (!user || password.length > 128 || !(await bcrypt.compare(password, user.password_hash))) {
+  if (!user || !user.is_active || password.length > 128 || !(await bcrypt.compare(password, user.password_hash))) {
     return res.status(401).json({ error: 'Email or password is incorrect.' });
   }
   req.session.regenerate((error) => {
     if (error) return res.status(500).json({ error: 'Unable to start a secure session.' });
-    req.session.user = { id: user.id, name: user.name, email: user.email, role: user.role, organizationId: user.organization_id };
+    req.session.user = { id: user.id, name: user.name, email: user.email, role: user.role, organizationId: user.organization_id, language: user.preferred_language, dataSaver: Boolean(user.data_saver) };
     req.session.csrfToken = crypto.randomBytes(32).toString('hex');
     audit(user.id, 'user.login', 'user', user.id);
     res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
@@ -815,7 +1059,9 @@ app.get('/api/v1/reports/:publicId', requireAuth, (req, res) => {
   if (!report) return res.status(404).json({ error: 'Report not found.' });
   if (!canAccessReport(req.session.user, report)) return res.status(403).json({ error: 'You are not authorized to view this report.' });
   const evidence = db.prepare('SELECT public_id, original_name, media_type, size_bytes, sha256, created_at FROM evidence WHERE report_id = ?').all(report.id);
-  const verifications = db.prepare('SELECT new_status, reviewer_observation, notes, created_at FROM verifications WHERE report_id = ? ORDER BY created_at DESC').all(report.id);
+  const verifications = req.session.user.role === 'citizen'
+    ? db.prepare('SELECT new_status, reporter_message, created_at FROM verifications WHERE report_id = ? ORDER BY created_at DESC').all(report.id)
+    : db.prepare('SELECT new_status, reviewer_observation, reporter_message, notes, created_at FROM verifications WHERE report_id = ? ORDER BY created_at DESC').all(report.id);
   res.json({ report: reportSummary(report), evidence, verifications });
 });
 app.get('/api/v1/dashboard/statistics', requireAuth, (req, res) => {
@@ -882,7 +1128,9 @@ app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status = error instanceof multer.MulterError ? 400 : 500;
   if (status === 500) console.error('Request failed:', error.message);
-  const message = status === 400 ? error.message : 'Something went wrong. Please try again.';
+  const message = status === 400 || process.env.NODE_ENV === 'development'
+    ? error.message
+    : 'Something went wrong. Please try again.';
   if (req.path.startsWith('/api/')) return res.status(status).json({ error: message });
   return res.status(status).render('error', { title: status === 400 ? 'Invalid request' : 'Server error', message });
 });

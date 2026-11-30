@@ -1,0 +1,28 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="dashboard-heading">
+  <div><p class="eyebrow">STAFF & TEAM ACCESS</p><h1>Manage staff</h1><p>Invite trusted team members and keep access current. Invitations expire after 48 hours.</p></div>
+  <a class="button button-primary" href="/admin/dashboard">Back to admin console</a>
+</section>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (inviteLink) { %><section class="invite-link-card" aria-live="polite"><div><p class="eyebrow">INVITATION CREATED</p><h2>Share this link with the invited staff member</h2><p>Send it privately. Anyone with this one-time link can create the invited account before it expires.</p></div><label>Invitation link<input readonly value="<%= inviteLink %>" onclick="this.select()"></label></section><% } %>
+<section class="staff-management-grid">
+  <article class="form-card">
+    <p class="eyebrow">ADD A TEAM MEMBER</p><h2>Invite staff</h2>
+    <p class="settings-delivery">Field officers review assigned reports and record observations. Analysts can read reports and track patterns. Organization admins manage team access and can also review reports.</p>
+    <p class="settings-delivery"><%= emailReady ? 'Invitations will be emailed automatically.' : 'Email is not configured yet. You will get a one-time link to share securely.' %></p>
+    <form action="/admin/staff/invite" method="post" class="stack-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Full name<input name="name" required minlength="2" maxlength="100" autocomplete="name"></label>
+      <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+      <label>Role<select name="role" required><option value="field_officer">Field officer · review reports</option><option value="analyst">Analyst · read-only report access</option><% if (isSuperAdmin) { %><option value="org_admin">Organization admin · manage organization staff</option><% } %></select></label>
+      <% if (isSuperAdmin) { %><label>Organization<select name="organizationId" required><option value="">Choose an organization</option><% organizations.forEach((organization) => { %><option value="<%= organization.id %>"><%= organization.name %></option><% }) %></select></label><% } %>
+      <button class="button button-primary" type="submit">Create invitation</button>
+    </form>
+  </article>
+  <section class="table-section staff-list" aria-labelledby="staff-list-title">
+    <div class="table-heading"><div><p class="eyebrow">CURRENT TEAM</p><h2 id="staff-list-title">Staff accounts</h2></div></div>
+    <% if (staff.length) { %><div class="responsive-table"><table><thead><tr><th>Name</th><th>Role</th><% if (isSuperAdmin) { %><th>Organization</th><% } %><th>Account</th><th>Access</th></tr></thead><tbody><% staff.forEach((member) => { %><tr><td><strong><%= member.name %></strong><small><%= member.email %></small></td><td><%= member.role.replaceAll('_', ' ') %></td><% if (isSuperAdmin) { %><td><%= member.organization_name || '—' %></td><% } %><td><span class="pill <%= member.is_active ? 'pill-verified' : 'pill-unverified' %>"><%= member.is_active ? 'Active' : 'Deactivated' %></span></td><td><% if (member.id !== user.id && (isSuperAdmin || member.role !== 'org_admin')) { %><form method="post" action="/admin/staff/<%= member.id %>/status"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="active" value="<%= member.is_active ? 'false' : 'true' %>"><button class="text-link" type="submit"><%= member.is_active ? 'Deactivate' : 'Reactivate' %></button></form><% } else { %><small>Managed by superadmin</small><% } %></td></tr><% }) %></tbody></table></div><% } else { %><div class="empty-state"><h3>No staff accounts yet</h3><p>Invite your first reviewer or analyst to begin sharing the workload.</p></div><% } %>
+  </section>
+</section>
+<% if (invites.length) { %><section class="table-section"><div class="table-heading"><div><p class="eyebrow">PENDING</p><h2>Open invitations</h2></div></div><div class="responsive-table"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><% if (isSuperAdmin) { %><th>Organization</th><% } %><th>Expires</th></tr></thead><tbody><% invites.forEach((invite) => { %><tr><td><%= invite.name %></td><td><%= invite.email %></td><td><%= invite.role.replaceAll('_', ' ') %></td><% if (isSuperAdmin) { %><td><%= invite.organization_name || '—' %></td><% } %><td><%= invite.expires_at %> UTC</td></tr><% }) %></tbody></table></div></section><% } %>
+<%- include('partials/footer') %>

@@ -1,14 +1,22 @@
+<% const pageLanguage = typeof language === 'string' ? language : 'en'; const saveData = typeof dataSaver === 'boolean' ? dataSaver : false; const tr = typeof t === 'function' ? t : (text) => text; const pagePath = typeof currentPath === 'string' ? currentPath : '/'; %>
   </main>
   <footer class="site-footer">
     <div>
       <strong>CivicWatch Kenya</strong>
-      <p>Neutral documentation. Human-led verification. Privacy by design.</p>
+    <p><%= tr('Neutral documentation. Human-led verification. Privacy by design.') %></p>
     </div>
-    <p class="emergency-note">This platform is not an emergency service. If anyone is in immediate danger, contact local emergency services.</p>
-    <small>Reports are observations, not established facts. Verification status is always shown.</small>
-    <small><a href="/privacy">Privacy and data use</a></small>
+    <p class="emergency-note"><%= tr('This platform is not an emergency service. If anyone is in immediate danger, contact local emergency services.') %></p>
+    <small><%= tr('Reports are observations, not established facts. Verification status is always shown.') %></small>
+    <small><a href="/privacy"><%= tr('Privacy and data use') %></a></small>
+    <form class="quick-preferences" action="/preferences" method="post" aria-label="Language and data preferences">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="returnTo" value="<%= pagePath %>">
+      <label><%= tr('Language') %><select name="language"><option value="en" <%= pageLanguage === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= pageLanguage === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>
+      <label class="quick-data"><input type="checkbox" name="dataSaver" <%= saveData ? 'checked' : '' %>><%= tr('Use less data') %></label>
+      <button type="submit"><%= tr('Apply') %></button>
+    </form>
   </footer>
-  <% if (typeof showIncidentMap !== 'undefined' && showIncidentMap) { %>
+  <% if (typeof showIncidentMap !== 'undefined' && showIncidentMap && !saveData) { %>
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
   <% } %>
   <script src="/assets/app.js" defer></script>
