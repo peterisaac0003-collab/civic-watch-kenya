@@ -95,8 +95,9 @@ test('registered reporters can submit private reports and cannot verify them', a
 test('verification is a human-only transition and creates a separate incident ID', async () => {
   const verifierPassword = 'another-strong-password-456';
   const passwordHash = await bcrypt.hash(verifierPassword, 4);
-  db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
-    .run('Field Verifier', 'verifier@example.test', passwordHash, 'field_officer');
+  const organization = db.prepare('INSERT INTO organizations (name) VALUES (?)').run('Verification test organization');
+  db.prepare('INSERT INTO users (organization_id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)')
+    .run(Number(organization.lastInsertRowid), 'Field Verifier', 'verifier@example.test', passwordHash, 'field_officer');
 
   const loginToken = await tokenFor();
   await server.post('/api/v1/auth/login')
@@ -104,7 +105,7 @@ test('verification is a human-only transition and creates a separate incident ID
     .send({ email: 'verifier@example.test', password: verifierPassword })
     .expect(200);
   const token = await tokenFor();
-  const categoryId = db.prepare("SELECT id FROM categories WHERE name = 'Physical assault'").get().id;
+  const categoryId = db.prepare("SELECT id FROM categories WHERE name = 'Property damage'").get().id;
   const submission = await server.post('/api/v1/reports')
     .set('x-csrf-token', token)
     .send(validReport(categoryId, { anonymous: true }))

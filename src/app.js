@@ -363,7 +363,7 @@ function createReportRecord(data, user, storedEvidence) {
         latitude, longitude, severity, injured, deaths, displaced,
         houses_affected, businesses_affected, vehicles_affected
       ) VALUES (
-        ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       )
     `).run(
       user?.organizationId || Number(process.env.PUBLIC_REPORT_ORGANIZATION_ID) || null,
