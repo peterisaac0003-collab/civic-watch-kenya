@@ -1,20 +1,24 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="auth-layout auth-layout-single">
   <div class="auth-aside">
-    <p class="eyebrow">SECURE ACCESS</p>
-    <h1>Welcome back.</h1>
-    <p>Sign in to track your reports or access your authorized workspace. Superadmins use this same sign-in and see the protected report review tools after login.</p>
+    <p class="eyebrow"><%= portal === 'admin' ? 'STAFF & ADMIN PORTAL' : 'REPORTER PORTAL' %></p>
+    <h1><%= portal === 'admin' ? 'Welcome, reviewer.' : 'Welcome back.' %></h1>
+    <p><%= portal === 'admin' ? 'Sign in to review community reports, document observations, and manage your authorized workspace.' : 'Sign in to submit reports and follow their review status.' %></p>
   </div>
   <div class="form-card">
-    <p class="eyebrow">YOUR ACCOUNT</p><h2>Sign in</h2>
+    <p class="eyebrow"><%= portal === 'admin' ? 'AUTHORIZED STAFF' : 'YOUR ACCOUNT' %></p><h2><%= portal === 'admin' ? 'Admin sign in' : 'Reporter sign in' %></h2>
     <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
-    <form method="post" action="/login" class="stack-form">
+    <form method="post" action="<%= portal === 'admin' ? '/admin/login' : '/login' %>" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>Email address<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
       <button class="button button-primary button-full" type="submit">Sign in</button>
     </form>
-    <p class="form-footnote">New to CivicWatch? <a href="/register">Create a reporter account</a></p>
+    <% if (portal === 'admin') { %>
+      <p class="form-footnote">Reporter? <a href="/login">Go to reporter sign in</a></p>
+    <% } else { %>
+      <p class="form-footnote">New to CivicWatch? <a href="/register">Create a reporter account</a><br>Staff member? <a href="/admin/login">Go to admin sign in</a></p>
+    <% } %>
   </div>
 </section>
 <%- include('partials/footer') %>

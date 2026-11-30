@@ -1,8 +1,8 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="detail-heading">
-  <a href="/review" class="back-link">← Back to queue</a>
-  <div class="detail-title"><div><p class="eyebrow">REPORT UNDER HUMAN REVIEW</p><h1><%= report.public_id %></h1></div><span class="pill pill-<%= report.status %>"><%= report.status.replaceAll('_', ' ') %></span></div>
-  <p>This submission is an observation. Select a status only after reviewing available evidence; verification is not automated.</p>
+  <a href="<%= canReview ? '/review' : '/admin/dashboard' %>" class="back-link"><%= canReview ? '← Back to queue' : '← Back to admin console' %></a>
+  <div class="detail-title"><div><p class="eyebrow"><%= canReview ? 'REPORT UNDER HUMAN REVIEW' : 'ORGANIZATION REPORT' %></p><h1><%= report.public_id %></h1></div><span class="pill pill-<%= report.status %>"><%= report.status.replaceAll('_', ' ') %></span></div>
+  <p><%= canReview ? 'This submission is an observation. Select a status only after reviewing available evidence; verification is not automated.' : 'This submission and its review history are visible within your organization. Verification decisions are recorded by authorized reviewers.' %></p>
 </section>
 <div class="detail-grid">
   <section class="detail-card">
@@ -21,9 +21,9 @@
     <% if (report.hearsay) { %><h3>Heard from others — unverified</h3><p class="preserve-lines"><%= report.hearsay %></p><% } %>
   </section>
   <aside class="detail-card review-panel">
-    <p class="eyebrow">REVIEW DECISION</p><h2>Record an outcome</h2>
-    <% if (needsSecondReview && !independentReviewExists) { %><p class="review-warning">Independent review required: a different reviewer must first mark this report “Under verification” before a final outcome can be recorded.</p><% } else if (needsSecondReview) { %><p class="review-ready">A different reviewer has completed the initial review. You can now record the final outcome.</p><% } %>
-    <% if (canAssign) { %>
+    <p class="eyebrow"><%= canReview ? 'REVIEW DECISION' : 'REPORT HISTORY' %></p><h2><%= canReview ? 'Record an outcome' : 'Review history' %></h2>
+    <% if (canReview && needsSecondReview && !independentReviewExists) { %><p class="review-warning">Independent review required: a different reviewer must first mark this report “Under verification” before a final outcome can be recorded.</p><% } else if (canReview && needsSecondReview) { %><p class="review-ready">A different reviewer has completed the initial review. You can now record the final outcome.</p><% } %>
+    <% if (canReview && canAssign) { %>
       <section class="assignment-box" aria-labelledby="assignment-title">
         <h3 id="assignment-title">Reviewer assignment</h3>
         <form action="/review/<%= encodeURIComponent(report.public_id) %>/assign" method="post" class="stack-form">
@@ -34,13 +34,13 @@
       </section>
     <% } %>
     <% if (evidence.length) { %><h3>Evidence files</h3><ul class="evidence-list"><% evidence.forEach((item) => { %><li><a href="/evidence/<%= encodeURIComponent(item.public_id) %>"><%= item.original_name %></a><small><%= item.media_type %> · <%= Math.ceil(item.size_bytes / 1024) %> KB</small></li><% }) %></ul><% } else { %><p>No evidence files submitted.</p><% } %>
-    <form action="/review/<%= encodeURIComponent(report.public_id) %>/verify" method="post" class="stack-form">
+    <% if (canReview) { %><form action="/review/<%= encodeURIComponent(report.public_id) %>/verify" method="post" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>Outcome<select name="status" required><option value="under_verification">Under verification</option><option value="verified">Verified</option><option value="partially_verified">Partially verified</option><option value="unverified">Unverified</option><option value="rejected">Rejected</option><option value="duplicate">Duplicate</option></select></label>
       <label>Reviewer observation <small>(required)</small><textarea name="observation" rows="4" minlength="10" maxlength="5000" required placeholder="Record what you observed while reviewing the report and evidence. Separate direct observations from assumptions."></textarea></label>
       <label>Decision rationale <small>(required)</small><textarea name="notes" rows="4" minlength="10" maxlength="5000" required placeholder="Explain why this outcome fits the available information and what remains unknown."></textarea></label>
       <button class="button button-primary button-full" type="submit">Save review decision</button>
-    </form>
+    </form><% } else { %><p>This account has read-only access to reports in its organization.</p><% } %>
     <% if (verifications.length) { %><h3>Review history</h3><ol class="history-list"><% verifications.forEach((item) => { %><li><strong><%= item.new_status.replaceAll('_', ' ') %></strong><span><%= item.reviewer_name %> · <%= item.created_at %></span><p><b>Observation:</b> <%= item.reviewer_observation || 'Not recorded in this earlier review.' %></p><p><b>Decision rationale:</b> <%= item.notes %></p></li><% }) %></ol><% } %>
   </aside>
 </div>

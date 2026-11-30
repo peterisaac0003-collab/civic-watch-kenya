@@ -44,6 +44,15 @@ h1, h2, h3 { letter-spacing: -.045em; line-height: 1.16; }
 .hero h1 span { color: #a9d8bd; }
 .hero-description { max-width: 510px; color: #c0d0ca; font-size: 1rem; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.7rem; }
+.portal-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.1rem 0 0; }
+.portal-card { padding: 1.5rem 1.7rem; border: 1px solid #d6e3dc; border-radius: 12px; background: #fff; box-shadow: 0 8px 28px rgba(23,50,49,.035); }
+.portal-card-admin { background: linear-gradient(135deg, #f3f7f4, #edf4f2); }
+.portal-card h2 { margin: 0 0 .55rem; color: #234e53; font-size: 1.35rem; }
+.portal-card p:not(.eyebrow) { max-width: 540px; margin-bottom: 0; color: var(--muted); font-size: .9rem; }
+.portal-card .hero-actions { align-items: center; margin-top: 1.1rem; }
+.portal-card .button-primary { color: #fff; background: var(--green); }
+.portal-card .button-primary:hover { color: #fff; background: var(--green-dark); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: .55rem; padding: .65rem 1.1rem; border: 1px solid transparent; border-radius: 7px; cursor: pointer; font-size: .9rem; font-weight: 750; text-align: center; text-decoration: none; transition: background .16s ease, transform .16s ease; }
 .button:hover { transform: translateY(-1px); }
 .button-primary { color: #102a2a; background: var(--lime); }
@@ -274,6 +283,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #e0ad63; outline-offs
   .site-footer { grid-template-columns: 1fr; gap: .8rem; padding: 1.6rem 5vw; }
   .site-footer small { grid-column: auto; }
   .auth-layout, .auth-layout-single { grid-template-columns: 1fr; gap: 1.2rem; margin: 1rem auto; }
+  .portal-choices { grid-template-columns: 1fr; }
   .auth-aside h1 { font-size: 2rem; }
   .aside-note { margin-top: .8rem; }
   .form-card { padding: 1.35rem; }

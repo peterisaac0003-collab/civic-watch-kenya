@@ -20,7 +20,7 @@
     <nav aria-label="Main navigation">
       <a href="/report">Report an incident</a>
       <% if (user) { %>
-        <a href="/dashboard">Dashboard</a>
+        <% if (user.role === 'citizen') { %><a href="/dashboard">My reports</a><% } else { %><a href="/admin/dashboard">Admin console</a><% } %>
         <a href="/privacy/requests">Privacy</a>
         <% if (['org_admin', 'super_admin'].includes(user.role)) { %><a href="/admin/privacy-requests">Data requests</a><% } %>
         <% if (['field_officer', 'org_admin', 'super_admin'].includes(user.role)) { %>
@@ -31,7 +31,8 @@
           <button class="nav-button" type="submit">Sign out</button>
         </form>
       <% } else { %>
-        <a href="/login">Sign in</a>
+        <a href="/login">Reporter sign in</a>
+        <a href="/admin/login">Admin sign in</a>
         <a class="nav-cta" href="/register">Create account</a>
       <% } %>
     </nav>

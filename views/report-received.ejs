@@ -6,6 +6,6 @@
   <p>It is a report of an observation, not a verified incident. An authorized human reviewer must assess it before any verification status can change.</p>
   <div class="reference-box"><span>REPORT REFERENCE</span><strong><%= reportId %></strong><small>Save this reference to follow up. Current status: Pending review.</small></div>
   <% if (anonymous) { %><p class="notice">This report was submitted anonymously. Keep the report reference; it is not linked to your account.</p><% } %>
-  <a class="button button-primary" href="<%= user ? '/dashboard' : '/' %>"><%= user ? 'Go to dashboard' : 'Return home' %></a>
+  <a class="button button-primary" href="<%= user ? (user.role === 'citizen' ? '/dashboard' : '/admin/dashboard') : '/' %>"><%= user ? 'Go to your portal' : 'Return home' %></a>
 </section>
 <%- include('partials/footer') %>

@@ -223,6 +223,44 @@ function isValidDateString(value) {
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 }
 
+function portalDashboardPath(user) {
+  return user?.role === 'citizen' ? '/dashboard' : '/admin/dashboard';
+}
+
+function loginPage(res, portal, error = null, status = 200) {
+  return res.status(status).render('login', {
+    title: portal === 'admin' ? 'Staff and admin sign in' : 'Reporter sign in',
+    portal,
+    error
+  });
+}
+
+async function authenticatePortal(req, res, portal) {
+  const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const user = userByEmail.get(email);
+  const validPassword = user && password.length <= 128 && await bcrypt.compare(password, user.password_hash);
+  const allowed = portal === 'admin'
+    ? user && STAFF_ROLES.has(user.role)
+    : user?.role === 'citizen';
+  if (!validPassword || !allowed) {
+    return loginPage(res, portal, 'Email or password is incorrect for this sign-in portal.', 401);
+  }
+  req.session.regenerate((error) => {
+    if (error) return res.status(500).render('error', { title: 'Sign in error', message: 'Unable to start a secure session. Please try again.' });
+    req.session.user = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      organizationId: user.organization_id
+    };
+    req.session.csrfToken = crypto.randomBytes(32).toString('hex');
+    audit(user.id, 'user.login', 'user', user.id, { portal });
+    res.redirect(portalDashboardPath(req.session.user));
+  });
+}
+
 function reportSummary(report) {
   return {
     id: report.public_id,
@@ -482,27 +520,17 @@ app.post('/register', authLimiter, async (req, res) => {  7
   }
 });
 
-app.get('/login', (req, res) => res.render('login', { title: 'Sign in', error: null }));
-app.post('/login', authLimiter, async (req, res) => {
-  const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
-  const password = typeof req.body.password === 'string' ? req.body.password : '';
-  const user = userByEmail.get(email);
-  const valid = user && password.length <= 128 && await bcrypt.compare(password, user.password_hash);
-  if (!valid) return res.status(401).render('login', { title: 'Sign in', error: 'Email or password is incorrect.' });
-  req.session.regenerate((error) => {
-    if (error) return res.status(500).render('error', { title: 'Sign in error', message: 'Unable to start a secure session. Please try again.' });
-    req.session.user = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      organizationId: user.organization_id
-    };
-    req.session.csrfToken = crypto.randomBytes(32).toString('hex');
-    audit(user.id, 'user.login', 'user', user.id);
-    res.redirect('/dashboard');
-  });
-});
+app.get('/login', (req, res) => req.session.user
+  ? res.redirect(portalDashboardPath(req.session.user))
+  : loginPage(res, 'user'));
+app.post('/login', authLimiter, (req, res) => authenticatePortal(req, res, 'user'));
+app.get('/admin', (req, res) => req.session.user?.role && STAFF_ROLES.has(req.session.user.role)
+  ? res.redirect('/admin/dashboard')
+  : res.redirect('/admin/login'));
+app.get('/admin/login', (req, res) => req.session.user
+  ? res.redirect(portalDashboardPath(req.session.user))
+  : loginPage(res, 'admin'));
+app.post('/admin/login', authLimiter, (req, res) => authenticatePortal(req, res, 'admin'));
 app.post('/logout', (req, res, next) => {
   const actorId = req.session.user?.id;
   if (actorId) audit(actorId, 'user.logout', 'user', actorId);
@@ -514,13 +542,26 @@ app.post('/logout', (req, res, next) => {
 });
 
 app.get('/dashboard', requireAuth, (req, res) => {
+  if (req.session.user.role !== 'citizen') return res.redirect('/admin/dashboard');
+  return res.render('dashboard', {
+    title: 'My reports',
+    ...dashboardData(req.session.user),
+    showIncidentMap: false,
+    canReview: false,
+    isSuperAdmin: false,
+    isAdminPortal: false
+  });
+});
+
+app.get('/admin/dashboard', requireRole(STAFF_ROLES), (req, res) => {
   const canReview = VERIFIER_ROLES.has(req.session.user.role);
   res.render('dashboard', {
-    title: 'Dashboard',
+    title: 'Admin console',
     ...dashboardData(req.session.user),
     showIncidentMap: canReview,
     canReview,
-    isSuperAdmin: req.session.user.role === 'super_admin'
+    isSuperAdmin: req.session.user.role === 'super_admin',
+    isAdminPortal: true
   });
 });
 
@@ -562,9 +603,13 @@ app.get('/review', requireRole(VERIFIER_ROLES), (req, res) => {
   res.render('review', { title: 'Verification queue', reports, categories: categoriesQuery.all(), counties, filters });
 });
 
-app.get('/review/:publicId', requireRole(VERIFIER_ROLES), (req, res) => {
+app.get('/review/:publicId', requireRole(STAFF_ROLES), (req, res) => {
   const report = getReport(req.params.publicId);
-  if (!report || !canWorkOnReport(req.session.user, report)) return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found.' });
+  const canReview = VERIFIER_ROLES.has(req.session.user.role);
+  const canView = report && (canReview
+    ? canWorkOnReport(req.session.user, report)
+    : canAccessReport(req.session.user, report));
+  if (!canView) return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found.' });
   const evidence = db.prepare('SELECT public_id, original_name, media_type, size_bytes FROM evidence WHERE report_id = ?').all(report.id);
   const verifications = db.prepare(`
     SELECT v.new_status, v.reviewer_observation, v.notes, v.created_at, u.name AS reviewer_name
@@ -590,6 +635,7 @@ app.get('/review/:publicId', requireRole(VERIFIER_ROLES), (req, res) => {
   res.render('review-detail', {
     title: report.public_id, report, evidence, verifications, notice, reviewers,
     canAssign: ADMIN_ROLES.has(req.session.user.role),
+    canReview,
     needsSecondReview: requiresSecondReview(report), independentReviewExists
   });
 });
