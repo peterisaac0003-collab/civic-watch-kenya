@@ -531,7 +531,10 @@ async function verificationAction(req, res, report) {
   return res.json({ ok: true, reportId: report.public_id, status, incidentId });
 }
 
-app.use(csrfProtection);
+app.use((req, res, next) => {
+  if (req.is('multipart/form-data')) return next();
+  return csrfProtection(req, res, next);
+});
 
 app.get('/', (req, res) => {
   const summary = db.prepare(`
@@ -551,7 +554,7 @@ app.get('/report', (req, res) => res.render('report-form', {
   categories: categoriesQuery.all(),
   error: null
 }));
-app.post('/report', reportLimiter, upload.array('evidence', 5), (req, res) => submitReport(req, res, false));
+app.post('/report', reportLimiter, upload.array('evidence', 5), csrfProtection, (req, res) => submitReport(req, res, false));
 
 app.get('/register', (req, res) => res.render('register', { title: 'Create account', error: null }));
 app.post('/register', authLimiter, async (req, res) => {
@@ -1049,7 +1052,7 @@ app.get('/api/v1/me', requireAuth, (req, res) => {
   const { id, name, email, role } = req.session.user;
   res.json({ user: { id, name, email, role } });
 });
-app.post('/api/v1/reports', reportLimiter, upload.array('evidence', 5), (req, res) => submitReport(req, res, true));
+app.post('/api/v1/reports', reportLimiter, upload.array('evidence', 5), csrfProtection, (req, res) => submitReport(req, res, true));
 app.get('/api/v1/reports', requireAuth, (req, res) => {
   const reports = dashboardData(req.session.user).reports;
   res.json({ reports });

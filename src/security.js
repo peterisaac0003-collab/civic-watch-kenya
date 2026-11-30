@@ -82,13 +82,20 @@ function csrfProtection(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const supplied = req.get('x-csrf-token') || req.body?._csrf;
   const expected = req.session?.csrfToken;
+  const reject = () => {
+    if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'CSRF validation failed.' });
+    return res.status(403).render('error', {
+      title: 'Form expired',
+      message: 'This form has expired. Return to the page, refresh it, and submit again.'
+    });
+  };
   if (typeof supplied !== 'string' || typeof expected !== 'string') {
-    return res.status(403).json({ error: 'CSRF validation failed.' });
+    return reject();
   }
   const a = Buffer.from(supplied);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return res.status(403).json({ error: 'CSRF validation failed.' });
+    return reject();
   }
   next();
 }

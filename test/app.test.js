@@ -61,6 +61,24 @@ test('mutations require a session CSRF token', async () => {
   await supertest(app).post('/api/v1/reports').send({}).expect(403);
 });
 
+test('the HTML report form accepts its CSRF token after multipart fields are parsed', async () => {
+  const browser = supertest.agent(app);
+  const page = await browser.get('/report').expect(200);
+  const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const categoryId = db.prepare("SELECT id FROM categories WHERE name = 'Other'").get().id;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l3sAAAAASUVORK5CYII=', 'base64');
+  await browser.post('/report')
+    .field('_csrf', csrf)
+    .field('categoryId', String(categoryId))
+    .field('description', 'A complete browser form submission with a valid CSRF token.')
+    .field('incidentDate', new Date().toISOString().slice(0, 10))
+    .field('timeCertainty', 'unknown')
+    .field('county', 'Nairobi')
+    .field('severity', 'low')
+    .attach('evidence', png, { filename: 'browser-report.png', contentType: 'image/png' })
+    .expect(201);
+});
+
 test('registered reporters can submit private reports and cannot verify them', async () => {
   const initialToken = await tokenFor();
   const registration = await server.post('/api/v1/auth/register')
