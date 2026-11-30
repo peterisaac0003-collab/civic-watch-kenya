@@ -3,6 +3,10 @@
   <div><p class="eyebrow"><%= isAdminPortal ? 'ADMIN PORTAL · ' + user.role.replaceAll('_', ' ').toUpperCase() : 'REPORTER PORTAL' %></p><h1><%= isAdminPortal ? 'Admin console' : 'My reports' %></h1><p><%= isAdminPortal ? 'Review activity and reports available to your assigned role.' : 'Track your submissions and their review status. Reports remain separate from verified findings until a reviewer records a decision.' %></p></div>
   <% if (!isAdminPortal) { %><a class="button button-primary" href="/report">+ New report</a><% } else if (canReview) { %><a class="button button-primary" href="/review">Open review queue</a><% } %>
 </section>
+<section class="community-note dashboard-community-note" aria-label="Community reminder">
+  <img src="/assets/images/community-together.jpg" alt="Community members of different ages gathered together in Turkana, Kenya" loading="lazy">
+  <div><p class="eyebrow">PEOPLE BEFORE NUMBERS</p><p>Each report represents someone’s experience. Read carefully, protect privacy, and keep observations separate from verified findings.</p><a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Photo: Regarn Hope / Unsplash · Turkana</a></div>
+</section>
 <section class="stat-grid" aria-label="Report statistics">
   <article class="stat-card"><span>Reports</span><strong><%= stats.total %></strong><small>In your view</small></article>
   <article class="stat-card"><span>Pending review</span><strong><%= stats.pending %></strong><small>Awaiting a reviewer</small></article>

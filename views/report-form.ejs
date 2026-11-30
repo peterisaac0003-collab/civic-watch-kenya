@@ -4,6 +4,10 @@
   <h1>Document an observation</h1>
   <p>Share what you know. Unknown details can be left blank. This report will be marked pending review until a human verifier assesses it.</p>
 </section>
+<section class="community-note report-community-note" aria-label="Community-first reporting guidance">
+  <img src="/assets/images/community-cleanup.jpg" alt="People working together during a community cleanup in Lamu" loading="lazy">
+  <div><p class="eyebrow">COMMUNITY FIRST</p><h2>Share what you know. Protect people’s privacy.</h2><p>Careful observations help reviewers understand what happened while reducing harm to the people involved.</p><a href="https://www.pexels.com/photo/people-on-sandy-beach-12079506/" target="_blank" rel="noreferrer" class="image-credit">Photo: Twilight Kenya / Pexels</a></div>
+</section>
 <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
 <form class="report-form" action="/report" method="post" enctype="multipart/form-data">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">

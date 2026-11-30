@@ -1,9 +1,10 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
-<section class="auth-layout auth-layout-single">
+<section class="auth-layout auth-layout-single auth-layout-community">
   <div class="auth-aside">
     <p class="eyebrow"><%= portal === 'admin' ? 'STAFF & ADMIN PORTAL' : 'REPORTER PORTAL' %></p>
     <h1><%= portal === 'admin' ? 'Welcome, reviewer.' : 'Welcome back.' %></h1>
     <p><%= portal === 'admin' ? 'Sign in to review community reports, document observations, and manage your authorized workspace.' : 'Sign in to submit reports and follow their review status.' %></p>
+    <a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a>
   </div>
   <div class="form-card">
     <p class="eyebrow"><%= portal === 'admin' ? 'AUTHORIZED STAFF' : 'YOUR ACCOUNT' %></p><h2><%= portal === 'admin' ? 'Admin sign in' : 'Reporter sign in' %></h2>
