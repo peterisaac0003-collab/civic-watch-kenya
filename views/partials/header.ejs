@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a2a">
+  <title><%= title %> | CivicWatch Kenya</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="CivicWatch Kenya home">
+      <span class="brand-mark" aria-hidden="true">CW</span>
+      <span><strong>CivicWatch</strong><small>KENYA · DOCUMENT. VERIFY. REPORT.</small></span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="/report">Report an incident</a>
+      <% if (user) { %>
+        <a href="/dashboard">Dashboard</a>
+        <% if (['field_officer', 'org_admin', 'super_admin'].includes(user.role)) { %>
+          <a href="/review">Verification queue</a>
+        <% } %>
+        <form class="nav-form" action="/logout" method="post">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="nav-button" type="submit">Sign out</button>
+        </form>
+      <% } else { %>
+        <a href="/login">Sign in</a>
+        <a class="nav-cta" href="/register">Create account</a>
+      <% } %>
+    </nav>
+  </header>
+  <main id="main" class="page-shell">

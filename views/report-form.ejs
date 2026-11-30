@@ -1,0 +1,57 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="form-page-heading">
+  <p class="eyebrow">INCIDENT REPORT · STEP 1 OF 1</p>
+  <h1>Document an observation</h1>
+  <p>Share what you know. Unknown details can be left blank. This report will be marked pending review until a human verifier assesses it.</p>
+</section>
+<% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+<form class="report-form" action="/report" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <section class="form-section">
+    <div class="section-title"><span>01</span><div><h2>What happened?</h2><p>Do not include names or identifying details unless necessary.</p></div></div>
+    <div class="form-grid">
+      <label>Incident category<select name="categoryId" required><option value="">Select a category</option><% categories.forEach((category) => { %><option value="<%= category.id %>"><%= category.name %></option><% }) %></select></label>
+      <label>Urgency<select name="severity" required><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select><small>Urgency is a report attribute, not a finding of fact.</small></label>
+      <label class="field-wide">Description<textarea name="description" rows="5" minlength="20" maxlength="10000" required placeholder="Describe the event as accurately and neutrally as you can."></textarea></label>
+      <label>What did you personally observe?<textarea name="personalObservation" rows="3" maxlength="10000" placeholder="First-hand observations (optional)"></textarea></label>
+      <label>What did you hear from others?<textarea name="hearsay" rows="3" maxlength="10000" placeholder="Information you have not personally verified (optional)"></textarea></label>
+    </div>
+  </section>
+  <section class="form-section">
+    <div class="section-title"><span>02</span><div><h2>When and where?</h2><p>Do not enter your home location. Approximate locations are acceptable.</p></div></div>
+    <div class="form-grid">
+      <label>Incident date<input type="date" name="incidentDate" required max="<%= new Date().toISOString().slice(0, 10) %>"></label>
+      <label>Time certainty<select name="timeCertainty" required><option value="unknown">Unknown</option><option value="approximate">Approximate</option><option value="exact">Exact</option></select></label>
+      <label>Incident time<input type="time" name="incidentTime"></label>
+      <label>County<input name="county" maxlength="100" required placeholder="e.g. Nairobi"></label>
+      <label>Sub-county<input name="subCounty" maxlength="100"></label>
+      <label>Ward<input name="ward" maxlength="100"></label>
+      <label>Estate / neighborhood<input name="neighborhood" maxlength="150"></label>
+      <label>Nearby landmark<input name="landmark" maxlength="200"></label>
+      <label>Latitude <span class="optional">(optional)</span><input type="number" name="latitude" min="-90" max="90" step="any" inputmode="decimal"></label>
+      <label>Longitude <span class="optional">(optional)</span><input type="number" name="longitude" min="-180" max="180" step="any" inputmode="decimal"></label>
+    </div>
+  </section>
+  <section class="form-section">
+    <div class="section-title"><span>03</span><div><h2>Reported impact</h2><p>Leave unknown estimates blank. Counts remain reported, not automatically verified.</p></div></div>
+    <div class="form-grid impact-grid">
+      <label>People injured<input type="number" name="injured" min="0" step="1" inputmode="numeric"></label>
+      <label>Deaths reported<input type="number" name="deaths" min="0" step="1" inputmode="numeric"></label>
+      <label>People displaced<input type="number" name="displaced" min="0" step="1" inputmode="numeric"></label>
+      <label>Houses affected<input type="number" name="housesAffected" min="0" step="1" inputmode="numeric"></label>
+      <label>Businesses affected<input type="number" name="businessesAffected" min="0" step="1" inputmode="numeric"></label>
+      <label>Vehicles affected<input type="number" name="vehiclesAffected" min="0" step="1" inputmode="numeric"></label>
+    </div>
+  </section>
+  <section class="form-section">
+    <div class="section-title"><span>04</span><div><h2>Supporting evidence</h2><p>Original files are retained privately. Never upload material you are not authorized to share.</p></div></div>
+    <label class="upload-control">Choose photos, videos or documents<input type="file" name="evidence" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,application/pdf" multiple data-upload-input><span class="upload-caption">JPEG, PNG, WEBP, MP4, MOV or PDF · maximum 25 MB per file · up to 5 files</span></label>
+    <p class="file-list" data-file-list aria-live="polite">No files selected.</p>
+  </section>
+  <section class="privacy-choice">
+    <label class="checkbox-label"><input type="checkbox" name="anonymous" value="true"><span><strong>Submit anonymously</strong><small>Your account will not be linked to this report. Your report reference is still available after submission.</small></span></label>
+    <p>Do not use this service to report an immediate emergency. Contact local emergency services if someone is in immediate danger.</p>
+  </section>
+  <div class="form-actions"><a class="button button-quiet" href="/">Cancel</a><button class="button button-primary" type="submit">Submit for review <span aria-hidden="true">→</span></button></div>
+</form>
+<%- include('partials/footer') %>

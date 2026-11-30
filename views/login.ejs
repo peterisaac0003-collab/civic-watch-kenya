@@ -1,0 +1,20 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="auth-layout auth-layout-single">
+  <div class="auth-aside">
+    <p class="eyebrow">SECURE ACCESS</p>
+    <h1>Welcome back.</h1>
+    <p>Sign in to track your reports or access your authorized organization's workspace.</p>
+  </div>
+  <div class="form-card">
+    <p class="eyebrow">YOUR ACCOUNT</p><h2>Sign in</h2>
+    <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+    <form method="post" action="/login" class="stack-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Email address<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+      <button class="button button-primary button-full" type="submit">Sign in</button>
+    </form>
+    <p class="form-footnote">New to CivicWatch? <a href="/register">Create a reporter account</a></p>
+  </div>
+</section>
+<%- include('partials/footer') %>

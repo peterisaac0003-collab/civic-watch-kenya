@@ -1,0 +1,22 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="auth-layout">
+  <div class="auth-aside">
+    <p class="eyebrow">JOIN CIVICWATCH</p>
+    <h1>Make careful reporting easier.</h1>
+    <p>Registered reporters can follow the review status of their submissions. Your account is not displayed on public pages.</p>
+    <div class="aside-note">All new accounts begin with the reporter role. Staff access is granted separately by an administrator.</div>
+  </div>
+  <div class="form-card">
+    <p class="eyebrow">REPORTER ACCOUNT</p><h2>Create your account</h2>
+    <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+    <form method="post" action="/register" class="stack-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Full name<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
+      <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"><small>Use at least 12 characters.</small></label>
+      <button class="button button-primary button-full" type="submit">Create account</button>
+    </form>
+    <p class="form-footnote">Already registered? <a href="/login">Sign in</a></p>
+  </div>
+</section>
+<%- include('partials/footer') %>

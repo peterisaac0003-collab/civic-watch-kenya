@@ -1,0 +1,35 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="detail-heading">
+  <a href="/review" class="back-link">← Back to queue</a>
+  <div class="detail-title"><div><p class="eyebrow">REPORT UNDER HUMAN REVIEW</p><h1><%= report.public_id %></h1></div><span class="pill pill-<%= report.status %>"><%= report.status.replaceAll('_', ' ') %></span></div>
+  <p>This submission is an observation. Select a status only after reviewing available evidence; verification is not automated.</p>
+</section>
+<div class="detail-grid">
+  <section class="detail-card">
+    <p class="eyebrow">SUBMITTED INFORMATION</p><h2><%= report.category %></h2>
+    <dl class="detail-list">
+      <div><dt>Reported date</dt><dd><%= report.incident_date %> <%= report.incident_time || '' %> (<%= report.time_certainty %>)</dd></div>
+      <div><dt>Location</dt><dd><%= [report.neighborhood, report.ward, report.sub_county, report.county].filter(Boolean).join(', ') %></dd></div>
+      <div><dt>Severity stated</dt><dd><%= report.severity %></dd></div>
+      <div><dt>People injured (reported)</dt><dd><%= report.injured ?? 'Unknown' %></dd></div>
+      <div><dt>Deaths (reported)</dt><dd><%= report.deaths ?? 'Unknown' %></dd></div>
+      <div><dt>People displaced (reported)</dt><dd><%= report.displaced ?? 'Unknown' %></dd></div>
+      <div><dt>Reporter reference</dt><dd><%= report.reporter_ref %></dd></div>
+    </dl>
+    <h3>Description</h3><p class="preserve-lines"><%= report.description %></p>
+    <% if (report.personal_observation) { %><h3>Personal observation</h3><p class="preserve-lines"><%= report.personal_observation %></p><% } %>
+    <% if (report.hearsay) { %><h3>Heard from others — unverified</h3><p class="preserve-lines"><%= report.hearsay %></p><% } %>
+  </section>
+  <aside class="detail-card review-panel">
+    <p class="eyebrow">REVIEW DECISION</p><h2>Record an outcome</h2>
+    <% if (evidence.length) { %><h3>Evidence files</h3><ul class="evidence-list"><% evidence.forEach((item) => { %><li><a href="/evidence/<%= encodeURIComponent(item.public_id) %>"><%= item.original_name %></a><small><%= item.media_type %> · <%= Math.ceil(item.size_bytes / 1024) %> KB</small></li><% }) %></ul><% } else { %><p>No evidence files submitted.</p><% } %>
+    <form action="/review/<%= encodeURIComponent(report.public_id) %>/verify" method="post" class="stack-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Outcome<select name="status" required><option value="under_verification">Under verification</option><option value="verified">Verified</option><option value="partially_verified">Partially verified</option><option value="unverified">Unverified</option><option value="rejected">Rejected</option><option value="duplicate">Duplicate</option></select></label>
+      <label>Reviewer notes <small>(required)</small><textarea name="notes" rows="5" minlength="10" maxlength="5000" required placeholder="Explain what supports the decision and what remains unknown."></textarea></label>
+      <button class="button button-primary button-full" type="submit">Save review decision</button>
+    </form>
+    <% if (verifications.length) { %><h3>Review history</h3><ol class="history-list"><% verifications.forEach((item) => { %><li><strong><%= item.new_status.replaceAll('_', ' ') %></strong><span><%= item.reviewer_name %> · <%= item.created_at %></span><p><%= item.notes %></p></li><% }) %></ol><% } %>
+  </aside>
+</div>
+<%- include('partials/footer') %>

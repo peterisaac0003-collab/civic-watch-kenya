@@ -1,0 +1,12 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="dashboard-heading">
+  <div><p class="eyebrow">HUMAN REVIEW REQUIRED</p><h1>Verification queue</h1><p>Review reports carefully. A report, by itself, is not proof of an incident.</p></div>
+</section>
+<section class="table-section">
+  <% if (reports.length) { %>
+    <div class="responsive-table"><table><thead><tr><th>Report ID</th><th>Category</th><th>County</th><th>Reported date</th><th>Evidence</th><th>Action</th></tr></thead><tbody>
+      <% reports.forEach((report) => { %><tr><td><strong><%= report.public_id %></strong><small><%= report.status.replaceAll('_', ' ') %></small></td><td><%= report.category %></td><td><%= report.county %></td><td><%= report.incident_date %></td><td><%= report.evidence_count %></td><td><a class="text-link" href="/review/<%= encodeURIComponent(report.public_id) %>">Review →</a></td></tr><% }) %>
+    </tbody></table></div>
+  <% } else { %><div class="empty-state"><h3>Queue is clear</h3><p>There are no reports awaiting review.</p></div><% } %>
+</section>
+<%- include('partials/footer') %>
