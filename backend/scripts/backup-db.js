@@ -1,7 +1,7 @@
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
-const { db } = require('../src/db');
+const { db } = require('../db');
 
 async function main() {
   const backupDir = path.resolve(process.env.BACKUP_DIR || './backups');

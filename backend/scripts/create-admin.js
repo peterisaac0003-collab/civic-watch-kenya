@@ -1,6 +1,6 @@
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
-const { db } = require('../src/db');
+const { db } = require('../db');
 
 async function main() {
   const name = process.env.ADMIN_NAME?.trim();

@@ -14,7 +14,7 @@ process.env.DATABASE_PATH = path.join(tempDir, 'civicwatch.sqlite');
 process.env.SESSION_DATABASE_PATH = path.join(tempDir, 'sessions.sqlite');
 process.env.UPLOAD_DIR = path.join(tempDir, 'evidence');
 
-const { app, db } = require('../src/app');
+const { app, db, nairobiDateString } = require('../backend/app');
 const server = supertest.agent(app);
 
 async function tokenFor(client = server) {
@@ -55,10 +55,49 @@ test('homepage and public category list are available', async () => {
   assert.match(home.text, /Document what happened/);
   const categories = await supertest(app).get('/api/v1/categories').expect(200);
   assert.ok(categories.body.categories.some((category) => category.name === 'Political intimidation'));
+  for (const route of ['/report', '/register', '/login', '/admin/login', '/privacy']) {
+    await supertest(app).get(route).expect(200);
+  }
+  await supertest(app).get('/not-a-real-page').expect(404);
+});
+
+test('incident date limits use the Kenya local calendar date', () => {
+  assert.equal(nairobiDateString(new Date('2026-06-01T22:00:00.000Z')), '2026-06-02');
 });
 
 test('mutations require a session CSRF token', async () => {
   await supertest(app).post('/api/v1/reports').send({}).expect(403);
+  await supertest(app).post('/preferences').send({ language: 'sw' }).expect(403);
+});
+
+test('malformed JSON is a client error and dynamic pages are not cached', async () => {
+  const home = await supertest(app).get('/').expect(200);
+  assert.equal(home.headers['cache-control'], 'no-store');
+  await supertest(app).post('/api/v1/auth/login')
+    .set('Content-Type', 'application/json')
+    .send('{')
+    .expect(400);
+});
+
+test('preferences only redirect to same-origin paths', async () => {
+  const browser = supertest.agent(app);
+  const page = await browser.get('/').expect(200);
+  const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  await browser.post('/preferences')
+    .type('form')
+    .send({ _csrf: csrf, language: 'en', returnTo: '/' + '\\\\evil.example' })
+    .expect(302)
+    .expect('Location', '/');
+});
+
+test('unsupported evidence media types return a client error', async () => {
+  const browser = supertest.agent(app);
+  await browser.post('/api/v1/reports')
+    .attach('evidence', Buffer.from('not an allowed evidence format'), {
+      filename: 'notes.txt',
+      contentType: 'text/plain'
+    })
+    .expect(400);
 });
 
 test('the HTML report form accepts its CSRF token after multipart fields are parsed', async () => {
@@ -99,6 +138,11 @@ test('registered reporters can submit private reports and cannot verify them', a
   assert.match(submitted.body.report.id, /^RPT-NAI-\d{4}-\d{6}$/);
   assert.equal(submitted.body.report.status, 'pending_review');
   assert.equal(submitted.body.report.evidenceCount, 0);
+  await server.get('/dashboard').expect(200);
+  await server.get('/settings').expect(200);
+  await server.get('/privacy/requests').expect(200);
+  await server.get('/privacy/request').expect(200);
+  await server.get(`/reports/${submitted.body.report.id}`).expect(200);
 
   const ownReport = await server.get(`/api/v1/reports/${submitted.body.report.id}`).expect(200);
   assert.equal(ownReport.body.report.status, 'pending_review');
@@ -140,6 +184,63 @@ test('verification is a human-only transition and creates a separate incident ID
   assert.equal(db.prepare('SELECT status FROM reports WHERE public_id = ?').get(reportId).status, 'partially_verified');
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM verifications WHERE report_id = (SELECT id FROM reports WHERE public_id = ?)').get(reportId).count, 1);
   assert.ok(db.prepare("SELECT 1 FROM audit_logs WHERE action = 'report.status_changed' AND object_id = ?").get(reportId));
+  await server.get('/admin/dashboard').expect(200);
+  await server.get('/review').expect(200);
+  await server.get(`/review/${reportId}`).expect(200);
+  await server.get('/api/v1/dashboard/statistics').expect(200);
+  await server.get('/api/v1/dashboard/map').expect(200);
+});
+
+test('organization staff pages, invitation acceptance, and status validation work', async () => {
+  const password = 'org-admin-password-should-be-long';
+  const passwordHash = await bcrypt.hash(password, 4);
+  const organization = db.prepare('INSERT INTO organizations (name) VALUES (?)').run('Staff workflow organization');
+  const admin = db.prepare(`INSERT INTO users (organization_id, name, email, password_hash, role)
+    VALUES (?, ?, ?, ?, 'org_admin')`)
+    .run(Number(organization.lastInsertRowid), 'Workflow Admin', 'workflow-admin@example.test', passwordHash);
+  const browser = supertest.agent(app);
+  const loginToken = await tokenFor(browser);
+  await browser.post('/api/v1/auth/login')
+    .set('x-csrf-token', loginToken)
+    .send({ email: 'workflow-admin@example.test', password })
+    .expect(200);
+  await browser.get('/admin/dashboard').expect(200);
+  await browser.get('/review').expect(200);
+  await browser.get('/admin/privacy-requests').expect(200);
+
+  const staffPage = await browser.get('/admin/staff').expect(200);
+  const staffCsrf = staffPage.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  await browser.post('/admin/staff/invite')
+    .type('form')
+    .send({ _csrf: staffCsrf, name: 'Invited Officer', email: 'invited-officer@example.test', role: 'field_officer' })
+    .expect(302);
+  const invitationPage = await browser.get('/admin/staff').expect(200);
+  const inviteToken = invitationPage.text.match(/\/staff\/invite\/([A-Za-z0-9_-]+)/)[1];
+  const inviteeBrowser = supertest.agent(app);
+  const acceptPage = await inviteeBrowser.get(`/staff/invite/${inviteToken}`).expect(200);
+  const inviteCsrf = acceptPage.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  await inviteeBrowser.post(`/staff/invite/${inviteToken}`)
+    .type('form')
+    .send({ _csrf: inviteCsrf, password: 'invited-officer-password-long', confirmPassword: 'invited-officer-password-long' })
+    .expect(302);
+
+  const invitee = db.prepare('SELECT id, is_active FROM users WHERE email = ?').get('invited-officer@example.test');
+  const acceptanceAudit = db.prepare(`SELECT actor_id, details FROM audit_logs
+    WHERE action = 'staff.invitation_accepted' AND object_id = ?`).get(String(invitee.id));
+  assert.equal(acceptanceAudit.actor_id, invitee.id);
+  assert.equal(JSON.parse(acceptanceAudit.details).invitedBy, Number(admin.lastInsertRowid));
+
+  const statusCsrf = await tokenFor(browser);
+  await browser.post(`/admin/staff/${invitee.id}/status`)
+    .type('form')
+    .send({ _csrf: statusCsrf, active: 'invalid' })
+    .expect(400);
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id = ?').get(invitee.id).is_active, 1);
+  await browser.post(`/admin/staff/${invitee.id}/status`)
+    .type('form')
+    .send({ _csrf: statusCsrf, active: 'false' })
+    .expect(302);
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id = ?').get(invitee.id).is_active, 0);
 });
 
 test('report validation rejects negative impact values without saving a report', async () => {

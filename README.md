@@ -4,6 +4,23 @@
 
 CivicWatch is a neutral incident documentation foundation. It separates individual reports from verified findings, keeps report evidence private, and requires a human reviewer to record verification outcomes. It does not assign responsibility to communities or automatically decide whether a report is true.
 
+## Project layout
+
+```text
+frontend/       Public pages, EJS templates, browser JavaScript, styles, and images
+backend/        Express app, server entry point, database, translations, and admin scripts
+security/       Shared CSRF, session, authorization, upload, and audit helpers
+test/           Automated application tests
+docs/
+  technical/    API, security, and photo credit references
+  business/     Business proposals and budgets
+  project/      Platform and presentation documents
+```
+
+Requests start in `backend/app.js`. It renders pages from `frontend/views/`, serves assets from `frontend/public/`, uses shared controls from `security/security.js`, and stores application data through `backend/db.js`.
+
+Start with this README for setup, then use [docs/README.md](./docs/README.md) to find the technical, business, and project documents.
+
 ## Current working foundation
 
 - Express application with server-rendered, mobile-friendly accessible pages.
@@ -59,11 +76,11 @@ English and Kiswahili can be selected in the footer or account preferences. **Us
 
 ## Database and API
 
-SQLite schema is initialized and migrated by `src/db.js` at startup. Production startup requires `DURABLE_DATA_DIR` to point to a mounted persistent volume; the database, uploads, and SQLite-backed session store must remain on that volume. Install ClamAV and set `EVIDENCE_SCANNER=clamscan` before accepting production uploads. This is a single-instance SQLite deployment; do not run multiple app instances against a shared SQLite file. A managed PostgreSQL and private object-storage adapter are not implemented yet.
+SQLite schema is initialized and migrated by `backend/db.js` at startup. Production startup requires `DURABLE_DATA_DIR` to point to a mounted persistent volume; the database, uploads, and SQLite-backed session store must remain on that volume. Install ClamAV and set `EVIDENCE_SCANNER=clamscan` before accepting production uploads. This is a single-instance SQLite deployment; do not run multiple app instances against a shared SQLite file. A managed PostgreSQL and private object-storage adapter are not implemented yet.
 
 Create a checked SQLite backup with `npm run backup-db` and set `BACKUP_DIR` to a separate, protected destination. Copy backups off the application host and rehearse restore. After approving a retention period, set `REPORT_RETENTION_DAYS` and run `npm run retention-review` to list eligible record counts; it never deletes data. Privacy access/correction/deletion requests can be filed at `/privacy/request`; org admins handle requests from their organization and superadmins can review all requests. The app records requests and responses but does not automatically delete reports; set an approved retention schedule before enabling real reporting.
 
-API endpoints and session/CSRF behavior are documented in [docs/API.md](./docs/API.md). Security assumptions and the pre-deployment checklist are in [docs/SECURITY.md](./docs/SECURITY.md).
+API endpoints and session/CSRF behavior are documented in [docs/technical/API.md](./docs/technical/API.md). Security assumptions and the pre-deployment checklist are in [docs/technical/SECURITY.md](./docs/technical/SECURITY.md).
 
 ## Verify
 

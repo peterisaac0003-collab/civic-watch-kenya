@@ -3,16 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "description": "Neutral incident reporting and human-led verification platform for Kenya.",
-  "main": "src/app.js",
+  "main": "backend/app.js",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js",
     "test": "node --test",
-    "create-admin": "node scripts/create-admin.js",
-    "create-org-admin": "node scripts/create-org-admin.js",
-    "create-reviewer": "node scripts/create-reviewer.js",
-    "backup-db": "node scripts/backup-db.js",
-    "retention-review": "node scripts/retention-review.js"
+    "create-admin": "node backend/scripts/create-admin.js",
+    "create-org-admin": "node backend/scripts/create-org-admin.js",
+    "create-reviewer": "node backend/scripts/create-reviewer.js",
+    "backup-db": "node backend/scripts/backup-db.js",
+    "retention-review": "node backend/scripts/retention-review.js"
   },
   "engines": {
     "node": ">=20"

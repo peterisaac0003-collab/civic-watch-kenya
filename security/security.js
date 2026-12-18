@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { db } = require('./db');
+const { db } = require('../backend/db');
 const session = require('express-session');
 
 const randomBytes = promisify(crypto.randomBytes);

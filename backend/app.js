@@ -24,7 +24,7 @@ const {
   requireAuth,
   requireRole,
   validateAndStoreUploads
-} = require('./security');
+} = require('../security/security');
 
 const app = express();
 const dataDir = path.resolve(process.env.DURABLE_DATA_DIR || './data');
@@ -34,8 +34,12 @@ const maxUploadBytes = Math.max(1, Number(process.env.MAX_UPLOAD_MB) || 25) * 10
 fs.mkdirSync(uploadDir, { recursive: true });
 fs.mkdirSync(tempDir, { recursive: true });
 
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
-  throw new Error('SESSION_SECRET must be configured in production.');
+if (process.env.NODE_ENV === 'production' && (
+  !process.env.SESSION_SECRET ||
+  process.env.SESSION_SECRET.length < 32 ||
+  process.env.SESSION_SECRET === 'replace-with-a-long-random-value'
+)) {
+  throw new Error('Set a unique SESSION_SECRET with at least 32 characters in production.');
 }
 function isWithinDirectory(parent, child) {
   const relative = path.relative(parent, child);
@@ -53,7 +57,7 @@ if (process.env.NODE_ENV === 'production' && !allowedHosts.size) {
 }
 
 app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, '..', 'views'));
+app.set('views', path.join(__dirname, '..', 'frontend', 'views'));
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -65,9 +69,13 @@ app.use(helmet({
     }
   }
 }));
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(express.json({ limit: '1mb' }));
-app.use('/assets', express.static(path.join(__dirname, '..', 'public'), {
+app.use('/assets', express.static(path.join(__dirname, '..', 'frontend', 'public'), {
   maxAge: process.env.NODE_ENV === 'production' ? '1d' : 0,
   etag: true
 }));
@@ -118,7 +126,12 @@ const upload = multer({
       'image/jpeg', 'image/png', 'image/webp',
       'video/mp4', 'video/quicktime', 'application/pdf'
     ]);
-    callback(allowed.has(file.mimetype) ? null : new Error('Unsupported evidence file type.'), allowed.has(file.mimetype));
+    if (!allowed.has(file.mimetype)) {
+      const error = new Error('Unsupported evidence file type.');
+      error.status = 400;
+      return callback(error);
+    }
+    return callback(null, true);
   }
 });
 
@@ -144,6 +157,19 @@ const privacyRequestLimiter = rateLimit({
   message: { error: 'Too many privacy requests submitted. Please try again later.' }
 });
 
+function nairobiDateString(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts
+    .filter((part) => ['year', 'month', 'day'].includes(part.type))
+    .map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 const blankToUndefined = (schema) => z.preprocess((value) => {
   if (value === '' || value === null || value === undefined) return undefined;
   const parsed = Number(value);
@@ -158,7 +184,7 @@ const reportSchema = z.object({
   incidentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
     const date = new Date(`${value}T00:00:00Z`);
     return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value &&
-      value <= new Date().toISOString().slice(0, 10);
+      value <= nairobiDateString();
   }, 'Enter a valid incident date that is not in the future.'),
   incidentTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal('')),
   timeCertainty: z.enum(['exact', 'approximate', 'unknown']),
@@ -242,6 +268,18 @@ function isValidDateString(value) {
 
 function portalDashboardPath(user) {
   return user?.role === 'citizen' ? '/dashboard' : '/admin/dashboard';
+}
+
+function safeReturnTo(value) {
+  if (typeof value !== 'string' || !value.startsWith('/')) return '/';
+  try {
+    const base = 'https://civicwatch.invalid';
+    const target = new URL(value, base);
+    if (target.origin !== base) return '/';
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return '/';
+  }
 }
 
 function loginPage(res, portal, error = null, status = 200) {
@@ -427,6 +465,7 @@ async function submitReport(req, res, asJson) {
       return res.status(400).render('report-form', {
         title: 'Report an incident',
         categories: categoriesQuery.all(),
+        maxIncidentDate: nairobiDateString(),
         error: message
       });
     }
@@ -438,6 +477,7 @@ async function submitReport(req, res, asJson) {
       return res.status(400).render('report-form', {
         title: 'Report an incident',
         categories: categoriesQuery.all(),
+        maxIncidentDate: nairobiDateString(),
         error: 'Choose a valid incident category.'
       });
     }
@@ -458,6 +498,7 @@ async function submitReport(req, res, asJson) {
       return res.status(400).render('report-form', {
         title: 'Report an incident',
         categories: categoriesQuery.all(),
+        maxIncidentDate: nairobiDateString(),
         error: error.message
       });
     }
@@ -544,7 +585,8 @@ app.get('/', (req, res) => {
     FROM reports
   `).get();
   res.render('home', {
-    title: 'CivicWatch Kenya',
+    title: 'Public incident reporting',
+    metaDescription: 'CivicWatch Kenya lets the public submit incident reports online, with or without a reporter account.',
     summary: Object.fromEntries(Object.entries(summary).map(([key, value]) => [key, value || 0]))
   });
 });
@@ -552,6 +594,7 @@ app.get('/', (req, res) => {
 app.get('/report', (req, res) => res.render('report-form', {
   title: 'Report an incident',
   categories: categoriesQuery.all(),
+  maxIncidentDate: nairobiDateString(),
   error: null
 }));
 app.post('/report', reportLimiter, upload.array('evidence', 5), csrfProtection, (req, res) => submitReport(req, res, false));
@@ -662,8 +705,7 @@ app.post('/preferences', (req, res) => {
     req.session.language = language;
     req.session.dataSaver = dataSaver;
   }
-  const returnTo = parsed.data.returnTo || '/';
-  res.redirect(returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
+  res.redirect(safeReturnTo(parsed.data.returnTo || '/'));
 });
 app.post('/settings', requireAuth, (req, res) => {
   const parsed = z.object({
@@ -748,6 +790,9 @@ app.post('/admin/staff/invite', requireRole(ADMIN_ROLES), async (req, res, next)
 app.post('/admin/staff/:id/status', requireRole(ADMIN_ROLES), (req, res) => {
   const id = Number(req.params.id);
   const isSuperAdmin = req.session.user.role === 'super_admin';
+  if (!['true', 'false'].includes(req.body.active)) {
+    return res.status(400).render('error', { title: 'Invalid staff update', message: 'Choose whether to activate or deactivate this account.' });
+  }
   const active = req.body.active === 'true' ? 1 : 0;
   if (!Number.isSafeInteger(id) || id === req.session.user.id) return res.status(400).render('error', { title: 'Invalid staff update', message: 'You cannot change your own account status here.' });
   const staff = db.prepare(`SELECT id, role, organization_id, is_active FROM users WHERE id = ? AND role IN ('field_officer', 'analyst', 'org_admin') AND (? = 1 OR organization_id = ?)`)
@@ -788,7 +833,10 @@ app.post('/staff/invite/:token', authLimiter, async (req, res) => {
       VALUES (?, ?, ?, ?, ?)`)
       .run(invite.organization_id, invite.name, invite.email, passwordHash, invite.role);
     db.prepare("UPDATE staff_invites SET accepted_at = datetime('now') WHERE id = ?").run(invite.id);
-    audit(invite.invited_by, 'staff.invitation_accepted', 'user', inserted.lastInsertRowid, { role: invite.role });
+    audit(Number(inserted.lastInsertRowid), 'staff.invitation_accepted', 'user', inserted.lastInsertRowid, {
+      role: invite.role,
+      invitedBy: invite.invited_by
+    });
     return true;
   });
   try {
@@ -1129,13 +1177,18 @@ app.use((req, res) => {
 
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
-  const status = error instanceof multer.MulterError ? 400 : 500;
+  const reportedStatus = Number(error.statusCode || error.status);
+  const status = error instanceof multer.MulterError
+    ? 400
+    : Number.isInteger(reportedStatus) && reportedStatus >= 400 && reportedStatus < 500
+      ? reportedStatus
+      : 500;
   if (status === 500) console.error('Request failed:', error.message);
-  const message = status === 400 || process.env.NODE_ENV === 'development'
+  const message = status < 500 || process.env.NODE_ENV === 'development'
     ? error.message
     : 'Something went wrong. Please try again.';
   if (req.path.startsWith('/api/')) return res.status(status).json({ error: message });
-  return res.status(status).render('error', { title: status === 400 ? 'Invalid request' : 'Server error', message });
+  return res.status(status).render('error', { title: status < 500 ? 'Invalid request' : 'Server error', message });
 });
 
-module.exports = { app, db };
+module.exports = { app, db, nairobiDateString };

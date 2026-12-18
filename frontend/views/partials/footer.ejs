@@ -5,7 +5,14 @@
       <strong>CivicWatch Kenya</strong>
     <p><%= tr('Neutral documentation. Human-led verification. Privacy by design.') %></p>
     </div>
-    <p class="emergency-note"><%= tr('This platform is not an emergency service. If anyone is in immediate danger, contact local emergency services.') %></p>
+    <section class="emergency-hotlines" aria-labelledby="emergency-hotlines-title">
+      <h2 id="emergency-hotlines-title"><%= tr('Emergency hotlines in Kenya') %></h2>
+      <p><%= tr('Police:') %> <a href="tel:999">999</a> · <a href="tel:112">112</a> · <a href="tel:911">911</a></p>
+      <p><%= tr('Fire and rescue:') %> <a href="tel:999">999</a> · <a href="tel:112">112</a></p>
+      <p><%= tr('National ambulance dispatch:') %> <a href="tel:922">922</a></p>
+      <p><%= tr('Kenya Red Cross emergency support:') %> <a href="tel:1199">1199</a></p>
+      <p class="emergency-note"><%= tr('If anyone is in immediate danger, call emergency services now. CivicWatch is not an emergency service.') %></p>
+    </section>
     <small><%= tr('Reports are observations, not established facts. Verification status is always shown.') %></small>
     <small><a href="/privacy"><%= tr('Privacy and data use') %></a></small>
     <form class="quick-preferences" action="/preferences" method="post" aria-label="Language and data preferences">

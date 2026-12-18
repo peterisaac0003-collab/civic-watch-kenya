@@ -3,6 +3,7 @@
   <p class="eyebrow">INCIDENT REPORT · STEP 1 OF 1</p>
   <h1><%= t('Document an observation') %></h1>
   <p><%= t('Share what you know. Unknown details can be left blank. This report will be marked pending review until a human verifier assesses it.') %></p>
+  <% if (!user) { %><p class="report-account-note"><%= t('Want to follow report updates from an account? Sign in or create an account before you start.') %> <a href="/login"><%= t('Sign in') %></a> · <a href="/register"><%= t('Create account') %></a></p><% } %>
 </section>
 <section class="community-note report-community-note" aria-label="Community-first reporting guidance">
   <% if (!dataSaver) { %><img src="/assets/images/community-cleanup.jpg" alt="People working together during a community cleanup in Lamu" loading="lazy"><% } else { %><div class="community-placeholder" aria-hidden="true">CW</div><% } %>
@@ -24,7 +25,7 @@
   <section class="form-section">
     <div class="section-title"><span>02</span><div><h2><%= t('When and where?') %></h2><p><%= t('Do not enter your home location. Approximate locations are acceptable.') %></p></div></div>
     <div class="form-grid">
-      <label><%= t('Incident date') %><input type="date" name="incidentDate" required max="<%= new Date().toISOString().slice(0, 10) %>"></label>
+      <label><%= t('Incident date') %><input type="date" name="incidentDate" required max="<%= maxIncidentDate %>"></label>
       <label><%= t('Time certainty') %><select name="timeCertainty" required><option value="unknown"><%= t('Unknown') %></option><option value="approximate"><%= t('Approximate') %></option><option value="exact"><%= t('Exact') %></option></select></label>
       <label><%= t('Incident time') %><input type="time" name="incidentTime"></label>
       <label><%= t('County') %><input name="county" maxlength="100" required placeholder="e.g. Nairobi"></label>
@@ -49,12 +50,29 @@
   </section>
   <section class="form-section">
     <div class="section-title"><span>04</span><div><h2><%= t('Supporting evidence') %></h2><p><%= t('Original files are retained privately. Never upload material you are not authorized to share.') %></p></div></div>
+    <div class="evidence-privacy-note"><strong><%= t('Check files for identifying details before upload.') %></strong><p><%= t('Photos and documents may reveal faces, vehicle plates, addresses, or location metadata. Crop or blur details you do not need to share, and check the file on your device before uploading.') %></p><p><%= t('For reports linked to an account, the signed-in reporter, authorized staff in the report’s organization, and CivicWatch superadmins can view uploaded files. Evidence is not shown on public pages.') %></p></div>
     <label class="upload-control">Choose photos, videos or documents<input type="file" name="evidence" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,application/pdf" multiple data-upload-input><span class="upload-caption">JPEG, PNG, WEBP, MP4, MOV or PDF · maximum 25 MB per file · up to 5 files</span></label>
     <p class="file-list" data-file-list aria-live="polite">No files selected.</p>
   </section>
   <section class="privacy-choice">
-    <label class="checkbox-label"><input type="checkbox" name="anonymous" value="true"><span><strong><%= t('Submit anonymously') %></strong><small><%= t('Your account will not be linked to this report. Your report reference is still available after submission.') %></small></span></label>
+    <% if (user) { %>
+      <label class="checkbox-label"><input type="checkbox" name="anonymous" value="true"><span><strong><%= t('Submit anonymously') %></strong><small><%= t('Your account will not be linked to this report. Your report reference is still available after submission.') %></small></span></label>
+    <% } else { %>
+      <strong><%= t('Submitting without an account') %></strong>
+      <p><%= t('This report will be anonymous. Save the report reference shown after submission if you need to follow up.') %></p>
+    <% } %>
     <p>Do not use this service to report an immediate emergency. Contact local emergency services if someone is in immediate danger.</p>
+  </section>
+  <section class="draft-choice" data-draft-controls>
+    <label class="checkbox-label"><input type="checkbox" data-draft-opt-in><span><strong><%= t('Save a text-only draft on this device') %></strong><small><%= t('Drafts stay in this browser on this device and are not sent to CivicWatch until you submit. Uploaded files are never saved in the draft.') %></small></span></label>
+    <p class="draft-status" data-draft-status aria-live="polite"
+      data-saved="<%= t('Draft saved on this device.') %>"
+      data-offline="<%= t('You are offline. Your text draft is saved here; submit when you reconnect.') %>"
+      data-unavailable="<%= t('This browser cannot save a local draft. You can still submit when online.') %>"
+      data-enabled="<%= t('Draft saving is on for this device.') %>"
+      data-restored="<%= t('Your saved draft has been restored.') %>"
+      data-cleared="<%= t('The saved draft was cleared from this device.') %>"><%= t('Draft saving is off.') %></p>
+    <button class="button button-quiet" type="button" data-draft-clear><%= t('Clear saved draft') %></button>
   </section>
   <div class="form-actions"><a class="button button-quiet" href="/">Cancel</a><button class="button button-primary" type="submit">Submit for review <span aria-hidden="true">→</span></button></div>
 </form>

@@ -4,3 +4,6 @@ data/
 backups/
 coverage/
 npm-debug.log*
+.idea/
+*.building.docx
+server-restart*.log

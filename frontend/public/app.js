@@ -9,6 +9,104 @@ document.addEventListener('change', (event) => {
     : 'No files selected.';
 });
 
+(() => {
+  const form = document.querySelector('.report-form');
+  const controls = document.querySelector('[data-draft-controls]');
+  if (!form || !controls) return;
+
+  const storageKey = 'civicwatch:report-draft:v1';
+  const consentKey = 'civicwatch:report-draft-opt-in:v1';
+  const optIn = controls.querySelector('[data-draft-opt-in]');
+  const status = controls.querySelector('[data-draft-status]');
+  const clearButton = controls.querySelector('[data-draft-clear]');
+  let saveTimer;
+
+  const setStatus = (key) => {
+    status.textContent = status.dataset[key] || '';
+  };
+  const saveDraft = () => {
+    if (!optIn.checked) return;
+    const values = {};
+    for (const field of form.elements) {
+      if (!field.name || field.name === '_csrf' || field.type === 'file' || field.disabled) continue;
+      values[field.name] = field.type === 'checkbox' ? field.checked : field.value;
+    }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(values));
+      setStatus(navigator.onLine ? 'saved' : 'offline');
+    } catch {
+      setStatus('unavailable');
+    }
+  };
+  const restoreDraft = () => {
+    let values;
+    try {
+      values = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    } catch {
+      values = null;
+    }
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return false;
+    for (const field of form.elements) {
+      if (!field.name || field.name === '_csrf' || field.type === 'file' || !(field.name in values)) continue;
+      if (field.type === 'checkbox') field.checked = Boolean(values[field.name]);
+      else field.value = String(values[field.name]);
+    }
+    return true;
+  };
+  const clearDraft = () => {
+    try {
+      localStorage.removeItem(storageKey);
+      localStorage.removeItem(consentKey);
+    } catch { /* Storage may be disabled by the browser. */ }
+    optIn.checked = false;
+    setStatus('cleared');
+  };
+
+  try {
+    optIn.checked = localStorage.getItem(consentKey) === 'yes';
+    if (optIn.checked) {
+      const restored = restoreDraft();
+      setStatus(restored ? 'restored' : navigator.onLine ? 'enabled' : 'offline');
+    }
+  } catch {
+    optIn.disabled = true;
+    clearButton.disabled = true;
+    setStatus('unavailable');
+  }
+
+  optIn.addEventListener('change', () => {
+    if (optIn.checked) {
+      try { localStorage.setItem(consentKey, 'yes'); } catch { setStatus('unavailable'); return; }
+      if (restoreDraft()) setStatus('restored');
+      else setStatus(navigator.onLine ? 'enabled' : 'offline');
+      saveDraft();
+      return;
+    }
+    clearDraft();
+  });
+
+  form.addEventListener('input', () => {
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(saveDraft, 250);
+  });
+  form.addEventListener('change', saveDraft);
+  clearButton.addEventListener('click', clearDraft);
+  window.addEventListener('offline', () => { if (optIn.checked) setStatus('offline'); });
+  window.addEventListener('online', () => { if (optIn.checked) saveDraft(); });
+  form.addEventListener('submit', () => {
+    if (!navigator.onLine && optIn.checked) setStatus('offline');
+    saveDraft();
+  });
+})();
+
+const receivedReport = document.querySelector('[data-report-received]');
+if (receivedReport) {
+  try {
+    localStorage.removeItem('civicwatch:report-draft:v1');
+    localStorage.removeItem('civicwatch:report-draft-opt-in:v1');
+  } catch { /* Storage may be disabled by the browser. */ }
+}
+
 async function initializeIncidentMap() {
   const mapElement = document.querySelector('#incident-map');
   if (!mapElement || !window.L) return;

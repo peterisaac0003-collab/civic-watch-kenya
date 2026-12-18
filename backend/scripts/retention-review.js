@@ -1,5 +1,5 @@
 require('dotenv').config();
-const { db } = require('../src/db');
+const { db } = require('../db');
 
 function main() {
   const days = Number(process.env.REPORT_RETENTION_DAYS);
