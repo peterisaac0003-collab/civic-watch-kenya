@@ -1,0 +1,34 @@
+<%- include('partials/header', { title, user, csrfToken }) %>
+<section class="detail-heading">
+  <a href="/track-report" class="back-link">← Track another report</a>
+  <div class="detail-title"><div><p class="eyebrow">PRIVATE ANONYMOUS REPORT</p><h1><%= report.public_id %></h1></div><span class="pill pill-<%= report.status %>"><%= report.status.replaceAll('_', ' ') %></span></div>
+  <p>This page is available with the report’s private tracking key. Review status is recorded by an authorized human reviewer.</p>
+</section>
+<div class="detail-grid anonymous-status-grid">
+  <section class="detail-card">
+    <p class="eyebrow">YOUR SUBMISSION</p>
+    <h2><%= report.category %></h2>
+    <dl class="detail-list">
+      <div><dt>Incident date and time</dt><dd><%= report.incident_date %><%= report.incident_time ? ` · ${report.incident_time}` : '' %> (<%= report.time_certainty %>)</dd></div>
+      <div><dt>Reported location</dt><dd><%= [report.neighborhood, report.ward, report.sub_county, report.county].filter(Boolean).join(', ') %></dd></div>
+      <div><dt>Severity stated</dt><dd><%= report.severity %></dd></div>
+      <div><dt>Submitted</dt><dd><%= report.created_at %> UTC</dd></div>
+      <div><dt>People injured (reported)</dt><dd><%= report.injured ?? 'Unknown' %></dd></div>
+      <div><dt>Deaths (reported)</dt><dd><%= report.deaths ?? 'Unknown' %></dd></div>
+      <div><dt>People displaced (reported)</dt><dd><%= report.displaced ?? 'Unknown' %></dd></div>
+    </dl>
+    <h3>Description</h3><p class="preserve-lines"><%= report.description %></p>
+    <% if (report.personal_observation) { %><h3>What you personally observed</h3><p class="preserve-lines"><%= report.personal_observation %></p><% } %>
+    <% if (report.hearsay) { %><h3>Information heard from others</h3><p class="preserve-lines"><%= report.hearsay %></p><% } %>
+  </section>
+  <aside class="detail-card">
+    <p class="eyebrow">STATUS UPDATES</p><h2>Review timeline</h2>
+    <p>Only updates intended for the reporter appear here. Internal reviewer notes and evidence files stay private.</p>
+    <% if (history.length) { %>
+      <ol class="report-timeline"><% history.forEach((item) => { %><li><strong><%= item.new_status.replaceAll('_', ' ') %></strong><time><%= item.created_at %> UTC</time><p><%= item.reporter_message || (item.new_status === 'under_verification' ? 'A reviewer has started checking your report.' : 'A reviewer recorded an update.') %></p></li><% }) %></ol>
+    <% } else { %>
+      <div class="next-step"><strong>What happens next?</strong><p><%= report.status === 'pending_review' ? 'Your report is waiting for a reviewer. Check this page later for status updates.' : 'A reviewer is checking this report. Check this page later for an update.' %></p></div>
+    <% } %>
+  </aside>
+</div>
+<%- include('partials/footer') %>

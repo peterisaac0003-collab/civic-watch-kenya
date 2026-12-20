@@ -1,10 +1,18 @@
 <% const pageLanguage = typeof language === 'string' ? language : 'en'; const saveData = typeof dataSaver === 'boolean' ? dataSaver : false; const tr = typeof t === 'function' ? t : (text) => text; const pagePath = typeof currentPath === 'string' ? currentPath : '/'; %>
   </main>
   <footer class="site-footer">
-    <div>
-      <strong>CivicWatch Kenya</strong>
-    <p><%= tr('Neutral documentation. Human-led verification. Privacy by design.') %></p>
+    <div class="footer-main">
+      <a class="brand footer-brand" href="/" aria-label="CivicWatch Kenya home">
+        <span class="brand-mark" aria-hidden="true">CW</span>
+        <span><strong>CivicWatch Kenya</strong><small><%= tr('KENYA · DOCUMENT. VERIFY. REPORT.') %></small></span>
+      </a>
+      <p><%= tr('Neutral documentation. Human-led verification. Privacy by design.') %></p>
     </div>
+    <nav class="footer-links" aria-label="<%= tr('Footer navigation') %>">
+      <a href="/#about"><%= tr('About CivicWatch') %></a>
+      <a href="/#how-it-works"><%= tr('How it works') %></a>
+      <a href="/privacy"><%= tr('Privacy') %></a>
+    </nav>
     <section class="emergency-hotlines" aria-labelledby="emergency-hotlines-title">
       <h2 id="emergency-hotlines-title"><%= tr('Emergency hotlines in Kenya') %></h2>
       <p><%= tr('Police:') %> <a href="tel:999">999</a> · <a href="tel:112">112</a> · <a href="tel:911">911</a></p>
@@ -13,9 +21,11 @@
       <p><%= tr('Kenya Red Cross emergency support:') %> <a href="tel:1199">1199</a></p>
       <p class="emergency-note"><%= tr('If anyone is in immediate danger, call emergency services now. CivicWatch is not an emergency service.') %></p>
     </section>
-    <small><%= tr('Reports are observations, not established facts. Verification status is always shown.') %></small>
-    <small><a href="/privacy"><%= tr('Privacy and data use') %></a></small>
-    <form class="quick-preferences" action="/preferences" method="post" aria-label="Language and data preferences">
+    <div class="footer-bottom">
+      <small>© <%= new Date().getFullYear() %> CivicWatch Kenya · <%= tr('Reports are observations, not established facts. Verification status is always shown.') %></small>
+      <a class="staff-portal-link" href="/admin/login"><%= tr('Staff Portal') %></a>
+    </div>
+    <form class="quick-preferences" action="/preferences" method="post" aria-label="<%= tr('Language and data preferences') %>">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="returnTo" value="<%= pagePath %>">
       <label><%= tr('Language') %><select name="language"><option value="en" <%= pageLanguage === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= pageLanguage === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>

@@ -149,6 +149,13 @@ const reportLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many reports submitted. Please try again later.' }
 });
+const reportLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: 'Too many lookup attempts. Please wait before trying again.'
+});
 const privacyRequestLimiter = rateLimit({
   windowMs: 24 * 60 * 60 * 1000,
   limit: 5,
@@ -321,7 +328,7 @@ async function authenticatePortal(req, res, portal) {
 function reportSummary(report) {
   return {
     id: report.public_id,
-    reporterReference: report.reporter_ref,
+    reporterReference: report.public_id,
     category: report.category,
     description: report.description,
     incidentDate: report.incident_date,
@@ -331,6 +338,13 @@ function reportSummary(report) {
     createdAt: report.created_at,
     evidenceCount: db.prepare('SELECT COUNT(*) AS count FROM evidence WHERE report_id = ?').get(report.id).count
   };
+}
+
+function csvValue(value) {
+  if (value === null || value === undefined) return '""';
+  let text = String(value);
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
 async function sendEmail(to, subject, text) {
@@ -392,6 +406,7 @@ function dashboardData(user) {
 }
 
 function createReportRecord(data, user, storedEvidence) {
+  const trackingToken = data.anonymous ? crypto.randomBytes(32).toString('hex') : null;
   const create = db.transaction(() => {
     const result = db.prepare(`
       INSERT INTO reports (
@@ -431,8 +446,11 @@ function createReportRecord(data, user, storedEvidence) {
     );
     const id = Number(result.lastInsertRowid);
     const publicId = reportPublicId(id, data.county, data.incidentDate);
+    const reporterReference = trackingToken
+      ? crypto.createHash('sha256').update(trackingToken).digest('hex')
+      : publicId;
     db.prepare('UPDATE reports SET public_id = ?, reporter_ref = ? WHERE id = ?')
-      .run(publicId, publicId, id);
+      .run(publicId, reporterReference, id);
     const addEvidence = db.prepare(`
       INSERT INTO evidence (public_id, report_id, uploaded_by, storage_name, original_name, media_type, size_bytes, sha256)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -451,7 +469,7 @@ function createReportRecord(data, user, storedEvidence) {
     });
     return getReport(publicId);
   });
-  return create();
+  return { report: create(), trackingToken };
 }
 
 async function submitReport(req, res, asJson) {
@@ -482,12 +500,13 @@ async function submitReport(req, res, asJson) {
       });
     }
     storedEvidence = await validateAndStoreUploads(req.files, uploadDir, maxUploadBytes);
-    const report = createReportRecord(data, req.session.user, storedEvidence);
-    if (asJson) return res.status(201).json({ report: reportSummary(report) });
+    const { report, trackingToken } = createReportRecord(data, req.session.user, storedEvidence);
+    if (asJson) return res.status(201).json({ report: reportSummary(report), ...(trackingToken ? { trackingToken } : {}) });
     return res.status(201).render('report-received', {
       title: 'Report received',
       reportId: report.public_id,
-      anonymous: Boolean(report.anonymous)
+      anonymous: Boolean(report.anonymous),
+      trackingToken
     });
   } catch (error) {
     await cleanupUploads(req.files);
@@ -598,6 +617,36 @@ app.get('/report', (req, res) => res.render('report-form', {
   error: null
 }));
 app.post('/report', reportLimiter, upload.array('evidence', 5), csrfProtection, (req, res) => submitReport(req, res, false));
+
+app.get('/track-report', (req, res) => res.render('anonymous-report-lookup', {
+  title: 'Track an anonymous report',
+  error: null
+}));
+app.post('/track-report', reportLookupLimiter, (req, res) => {
+  const parsed = z.object({
+    reportId: z.string().trim().regex(/^RPT-[A-Z]{3}-\d{4}-\d{6}$/i),
+    trackingToken: z.string().trim().regex(/^[a-f\d]{64}$/i)
+  }).safeParse(req.body);
+  const invalid = () => res.status(404).render('anonymous-report-lookup', {
+    title: 'Track an anonymous report',
+    error: 'The report reference or private tracking key is incorrect.'
+  });
+  if (!parsed.success) return invalid();
+  const report = getReport(parsed.data.reportId.toUpperCase());
+  if (!report?.anonymous || !/^[a-f\d]{64}$/i.test(report.reporter_ref)) return invalid();
+  const submittedHash = crypto.createHash('sha256').update(parsed.data.trackingToken.toLowerCase()).digest();
+  const storedHash = Buffer.from(report.reporter_ref, 'hex');
+  if (submittedHash.length !== storedHash.length || !crypto.timingSafeEqual(submittedHash, storedHash)) return invalid();
+  const history = db.prepare(`
+    SELECT new_status, reporter_message, created_at
+    FROM verifications WHERE report_id = ? ORDER BY created_at DESC
+  `).all(report.id);
+  return res.render('anonymous-report-status', {
+    title: `Report ${report.public_id}`,
+    report,
+    history
+  });
+});
 
 app.get('/register', (req, res) => res.render('register', { title: 'Create account', error: null }));
 app.post('/register', authLimiter, async (req, res) => {
@@ -856,6 +905,7 @@ app.get('/admin/dashboard', requireRole(STAFF_ROLES), (req, res) => {
     showIncidentMap: canReview,
     canReview,
     isSuperAdmin: req.session.user.role === 'super_admin',
+    canExportReports: ADMIN_ROLES.has(req.session.user.role),
     isAdminPortal: true
   });
 });
@@ -905,6 +955,7 @@ app.get('/review/:publicId', requireRole(STAFF_ROLES), (req, res) => {
     ? canWorkOnReport(req.session.user, report)
     : canAccessReport(req.session.user, report));
   if (!canView) return res.status(404).render('error', { title: 'Report not found', message: 'This report could not be found.' });
+  audit(req.session.user.id, 'report.viewed', 'report', report.public_id);
   const evidence = db.prepare('SELECT public_id, original_name, media_type, size_bytes FROM evidence WHERE report_id = ?').all(report.id);
   const verifications = db.prepare(`
     SELECT v.new_status, v.reviewer_observation, v.reporter_message, v.notes, v.created_at, u.name AS reviewer_name
@@ -933,6 +984,67 @@ app.get('/review/:publicId', requireRole(STAFF_ROLES), (req, res) => {
     canReview,
     needsSecondReview: requiresSecondReview(report), independentReviewExists
   });
+});
+
+app.get('/admin/reports/export.csv', requireRole(ADMIN_ROLES), (req, res) => {
+  const scope = reportScope(req.session.user);
+  const viewedReports = db.prepare(`
+    SELECT r.id, r.public_id, r.incident_date, r.incident_time, r.time_certainty,
+      r.county, r.sub_county, r.ward, r.neighborhood, r.landmark,
+      r.description, r.personal_observation, r.hearsay, r.status, r.severity,
+      r.injured, r.deaths, r.displaced, r.houses_affected, r.businesses_affected,
+      r.vehicles_affected, r.latitude, r.longitude, r.created_at,
+      r.anonymous, c.name AS category, u.name AS reporter_name
+    FROM reports r
+    JOIN categories c ON c.id = r.category_id
+    LEFT JOIN users u ON u.id = r.reporter_id
+    WHERE EXISTS (
+      SELECT 1 FROM audit_logs a
+      WHERE a.actor_id = ? AND a.action = 'report.viewed'
+        AND a.object_type = 'report' AND a.object_id = r.public_id
+    ) AND (${scope.sql})
+    ORDER BY r.created_at DESC
+  `).all(req.session.user.id, ...scope.params);
+  const historyQuery = db.prepare(`
+    SELECT v.new_status, v.reviewer_observation, v.reporter_message, v.notes, v.created_at,
+      u.name AS reviewer_name
+    FROM verifications v JOIN users u ON u.id = v.reviewer_id
+    WHERE v.report_id = ? ORDER BY v.created_at ASC
+  `);
+  const columns = [
+    'Report reference', 'Category', 'Status', 'Severity stated', 'Incident date', 'Incident time',
+    'Time certainty', 'County', 'Sub-county', 'Ward', 'Neighborhood', 'Landmark',
+    'Description', 'Personal observation', 'Information heard from others',
+    'Reported injured', 'Reported deaths', 'Reported displaced', 'Houses affected',
+    'Businesses affected', 'Vehicles affected', 'Latitude', 'Longitude', 'Submitted at (UTC)',
+    'Anonymous', 'Reporter name', 'Review history'
+  ];
+  const csvRows = [columns.map(csvValue).join(',')];
+  for (const report of viewedReports) {
+    const reviewHistory = historyQuery.all(report.id).map((item) => ({
+      status: item.new_status,
+      reviewer: item.reviewer_name,
+      date: item.created_at,
+      observation: item.reviewer_observation,
+      rationale: item.notes,
+      messageToReporter: item.reporter_message
+    }));
+    csvRows.push([
+      report.public_id, report.category, report.status, report.severity,
+      report.incident_date, report.incident_time, report.time_certainty,
+      report.county, report.sub_county, report.ward, report.neighborhood, report.landmark,
+      report.description, report.personal_observation, report.hearsay,
+      report.injured, report.deaths, report.displaced, report.houses_affected,
+      report.businesses_affected, report.vehicles_affected, report.latitude, report.longitude,
+      report.created_at, report.anonymous ? 'Yes' : 'No', report.anonymous ? '' : report.reporter_name,
+      JSON.stringify(reviewHistory)
+    ].map(csvValue).join(','));
+  }
+  audit(req.session.user.id, 'reports.exported', 'report_export', null, { reportCount: viewedReports.length });
+  res.status(200)
+    .type('text/csv; charset=utf-8')
+    .set('Content-Disposition', 'attachment; filename="civicwatch-viewed-reports.csv"')
+    .send(`\uFEFF${csvRows.join('\r\n')}\r\n`);
 });
 
 app.post('/review/:publicId/assign', requireRole(ADMIN_ROLES), (req, res) => {

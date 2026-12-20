@@ -4,8 +4,24 @@
   <p class="eyebrow"><%= t('SUBMISSION RECEIVED') %></p>
   <h1><%= t('Your report is recorded.') %></h1>
   <p><%= t('It is a report of an observation, not a verified incident. An authorized human reviewer must assess it before any verification status can change.') %></p>
-  <div class="reference-box"><span><%= t('REPORT REFERENCE') %></span><strong><%= reportId %></strong><small><%= anonymous ? t('Anonymous reports cannot be tracked from an account.') : t('Save this reference to follow up. Current status: Pending review.') %></small></div>
-  <% if (anonymous) { %><p class="notice"><%= t('This report was submitted anonymously. Keep this receipt; the report is not linked to an account.') %></p><% } %>
+  <div class="reference-box"><span><%= t('REPORT REFERENCE') %></span><strong><%= reportId %></strong><small><%= anonymous ? 'Use this reference together with your private tracking key to check status updates.' : t('Save this reference to follow up. Current status: Pending review.') %></small></div>
+  <% if (anonymous && trackingToken) { %>
+    <section class="tracking-key-card" aria-labelledby="tracking-key-title">
+      <h2 id="tracking-key-title">Your private tracking key</h2>
+      <p>Save this key somewhere private. Anyone with the report reference and this key can view the report details and status updates. CivicWatch stores only a one-way hash of the key.</p>
+      <div class="tracking-key-row"><input type="text" readonly value="<%= trackingToken %>" aria-label="Private report tracking key" data-copy-value><button class="button button-quiet" type="button" data-copy-button>Copy key</button></div>
+      <p class="copy-status" data-copy-status aria-live="polite"></p>
+      <form action="/track-report" method="post" class="tracking-submit-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="reportId" value="<%= reportId %>">
+        <input type="hidden" name="trackingToken" value="<%= trackingToken %>">
+        <button class="button button-primary" type="submit">View report and status</button>
+      </form>
+      <a class="text-link" href="/track-report">Track this report later</a>
+    </section>
+  <% } else if (anonymous) { %>
+    <p class="notice">This report was submitted anonymously. Keep the report reference and private tracking key from this receipt.</p>
+  <% } %>
   <% if (user && user.role === 'citizen' && !anonymous) { %><p><a class="text-link" href="/reports/<%= encodeURIComponent(reportId) %>"><%= t('View your private report and status updates') %></a></p><% } %>
   <a class="button button-primary" href="<%= user ? (user.role === 'citizen' ? '/dashboard' : '/admin/dashboard') : '/' %>"><%= user ? t('Go to your portal') : t('Return home') %></a>
 </section>

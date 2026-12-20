@@ -156,7 +156,27 @@ const swahili = {
   'Physical assault': 'Shambulio la kimwili', Fighting: 'Mapigano', 'Mob violence': 'Vurugu za kundi', 'Armed attack': 'Shambulio la silaha',
   Injury: 'Jeraha', 'Reported death': 'Kifo kilichoripotiwa', 'Property damage': 'Uharibifu wa mali', 'Theft or looting': 'Wizi au uporaji',
   'Political intimidation': 'Vitisho vya kisiasa', 'Political event disruption': 'Kuvurugwa kwa tukio la kisiasa',
-  Displacement: 'Kuhamishwa', 'Community alert': 'Tahadhari ya jamii', Other: 'Nyingine'
+  Displacement: 'Kuhamishwa', 'Community alert': 'Tahadhari ya jamii', Other: 'Nyingine',
+  'Menu': 'Menyu', 'Main navigation': 'Urambazaji mkuu', 'Footer navigation': 'Urambazaji wa chini ya ukurasa',
+  'About CivicWatch': 'Kuhusu CivicWatch', 'How it works': 'Jinsi inavyofanya kazi', 'Staff Portal': 'Tovuti ya wafanyakazi',
+  'Create an account': 'Fungua akaunti',
+  'CivicWatch Kenya provides a platform for people to document incidents, share relevant information and support responsible, human-led verification. Anyone in Kenya can submit an incident report. You do not need to create an account to report.': 'CivicWatch Kenya huwapa watu jukwaa la kurekodi matukio, kushiriki taarifa muhimu na kusaidia uhakiki unaofanywa na watu kwa uwajibikaji. Mtu yeyote nchini Kenya anaweza kuwasilisha ripoti ya tukio. Huhitaji kufungua akaunti ili kuripoti.',
+  'An account lets you follow submitted reports and check their status.': 'Akaunti hukuwezesha kufuatilia ripoti ulizowasilisha na kuangalia hali yake.',
+  'HOW IT WORKS': 'JINSI INAVYOFANYA KAZI', 'A careful process, built around people.': 'Mchakato makini unaowahusisha watu.',
+  'CivicWatch keeps submitted reports separate from verified findings and records how reviewers reach an outcome.': 'CivicWatch hutenganisha ripoti zilizowasilishwa na matokeo yaliyohakikiwa, na kurekodi jinsi wahakiki wanavyofikia uamuzi.',
+  DOCUMENT: 'REKODI', REVIEW: 'KAGUA', VERIFY: 'HAKIKI',
+  'Share a description, when and where an incident happened, and any relevant supporting evidence.': 'Eleza tukio, lilipotokea na wakati lilipotokea, pamoja na ushahidi wowote unaohusika.',
+  'Authorized human reviewers assess the information, evidence and observations submitted.': 'Wahakiki walioidhinishwa hukagua taarifa, ushahidi na maelezo yaliyowasilishwa.',
+  'Reviewers record an outcome and keep a history of their decisions.': 'Wahakiki hurekodi matokeo na kuhifadhi historia ya maamuzi yao.',
+  'WHY CIVICWATCH': 'KWA NINI CIVICWATCH', 'A public-interest platform with clear principles.': 'Jukwaa la manufaa ya umma lenye kanuni zilizo wazi.',
+  'Public accessibility': 'Upatikanaji kwa umma', 'People can submit reports without being required to create an account.': 'Watu wanaweza kuwasilisha ripoti bila kulazimika kufungua akaunti.',
+  'Human-led verification': 'Uhakiki unaofanywa na watu', 'Authorized people review reports; allegations are not automatically treated as true.': 'Watu walioidhinishwa hukagua ripoti; madai hayachukuliwi kuwa ukweli moja kwa moja.',
+  'Responsible documentation': 'Urekodi wa uwajibikaji', 'Reports, supporting evidence and verification outcomes are handled separately.': 'Ripoti, ushahidi na matokeo ya uhakiki hushughulikiwa kando.',
+  'Privacy and accountability': 'Faragha na uwajibikaji', 'Access to sensitive information is controlled, and important review activities are recorded.': 'Ufikiaji wa taarifa nyeti hudhibitiwa, na shughuli muhimu za uhakiki hurekodiwa.',
+  'Your information can help establish what is known.': 'Taarifa zako zinaweza kusaidia kubaini yanayojulikana.',
+  'Help document incidents responsibly. Share what you know and provide information that can support human-led review.': 'Saidia kurekodi matukio kwa uwajibikaji. Shiriki unachojua na utoe taarifa zinazoweza kusaidia uhakiki unaofanywa na watu.',
+  'DOCUMENT. VERIFY. REPORT.': 'REKODI. HAKIKI. RIPOTI.', 'Sign out': 'Toka kwenye akaunti',
+  'Language and data preferences': 'Mapendeleo ya lugha na data', 'CivicWatch community illustration': 'Mchoro wa jamii ya CivicWatch'
 };
 
 function translate(language, text) {

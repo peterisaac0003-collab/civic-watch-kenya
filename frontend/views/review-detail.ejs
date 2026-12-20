@@ -1,5 +1,6 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="detail-heading">
+  <div class="detail-actions" data-print-hide><button class="button button-quiet" type="button" data-print-report>Print / save as PDF</button></div>
   <a href="<%= canReview ? '/review' : '/admin/dashboard' %>" class="back-link"><%= canReview ? '← Back to queue' : '← Back to admin console' %></a>
   <div class="detail-title"><div><p class="eyebrow"><%= canReview ? 'REPORT UNDER HUMAN REVIEW' : 'ORGANIZATION REPORT' %></p><h1><%= report.public_id %></h1></div><span class="pill pill-<%= report.status %>"><%= report.status.replaceAll('_', ' ') %></span></div>
   <p><%= canReview ? 'This submission is an observation. Select a status only after reviewing available evidence; verification is not automated.' : 'This submission and its review history are visible within your organization. Verification decisions are recorded by authorized reviewers.' %></p>
@@ -14,7 +15,8 @@
       <div><dt>People injured (reported)</dt><dd><%= report.injured ?? 'Unknown' %></dd></div>
       <div><dt>Deaths (reported)</dt><dd><%= report.deaths ?? 'Unknown' %></dd></div>
       <div><dt>People displaced (reported)</dt><dd><%= report.displaced ?? 'Unknown' %></dd></div>
-      <div><dt>Reporter reference</dt><dd><%= report.reporter_ref %></dd></div>
+      <div><dt>Report reference</dt><dd><%= report.public_id %></dd></div>
+      <div><dt>Submitted at</dt><dd><%= report.created_at %> UTC</dd></div>
     </dl>
     <h3>Description</h3><p class="preserve-lines"><%= report.description %></p>
     <% if (report.personal_observation) { %><h3>Personal observation</h3><p class="preserve-lines"><%= report.personal_observation %></p><% } %>

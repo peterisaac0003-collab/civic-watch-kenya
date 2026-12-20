@@ -147,11 +147,57 @@ test('registered reporters can submit private reports and cannot verify them', a
   const ownReport = await server.get(`/api/v1/reports/${submitted.body.report.id}`).expect(200);
   assert.equal(ownReport.body.report.status, 'pending_review');
   assert.equal(ownReport.body.report.latitude, undefined);
+  await server.get('/admin/reports/export.csv').expect(403);
   const tokenAfterRead = await tokenFor();
   await server.post(`/api/v1/reports/${submitted.body.report.id}/verify`)
     .set('x-csrf-token', tokenAfterRead)
     .send({ status: 'verified', notes: 'This reporter cannot make a verification decision.' })
     .expect(403);
+});
+
+test('anonymous reporters can privately check their report and later status with a tracking key', async () => {
+  const reporter = supertest.agent(app);
+  const categoryId = db.prepare("SELECT id FROM categories WHERE name = 'Other'").get().id;
+  const reportToken = await tokenFor(reporter);
+  const submitted = await reporter.post('/api/v1/reports')
+    .set('x-csrf-token', reportToken)
+    .send(validReport(categoryId, { anonymous: true }))
+    .expect(201);
+  const reportId = submitted.body.report.id;
+  const trackingToken = submitted.body.trackingToken;
+  assert.match(trackingToken, /^[a-f\d]{64}$/);
+  assert.equal(db.prepare('SELECT reporter_ref FROM reports WHERE public_id = ?').get(reportId).reporter_ref,
+    crypto.createHash('sha256').update(trackingToken).digest('hex'));
+
+  const adminPassword = 'superadmin-password-used-for-status-test';
+  const adminHash = await bcrypt.hash(adminPassword, 4);
+  db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
+    .run('Status Review Admin', 'status-review-admin@example.test', adminHash, 'super_admin');
+  const admin = supertest.agent(app);
+  const adminToken = await tokenFor(admin);
+  await admin.post('/api/v1/auth/login')
+    .set('x-csrf-token', adminToken)
+    .send({ email: 'status-review-admin@example.test', password: adminPassword })
+    .expect(200);
+  const verifyToken = await tokenFor(admin);
+  await admin.post(`/api/v1/reports/${reportId}/verify`)
+    .set('x-csrf-token', verifyToken)
+    .send({ status: 'rejected', notes: 'The available material does not support this report.' })
+    .expect(200);
+
+  const lookupToken = await tokenFor(reporter);
+  const statusPage = await reporter.post('/track-report')
+    .type('form')
+    .send({ _csrf: lookupToken, reportId, trackingToken })
+    .expect(200);
+  assert.match(statusPage.text, /YOUR SUBMISSION/);
+  assert.match(statusPage.text, /rejected/);
+  assert.match(statusPage.text, /A reviewer recorded an update/);
+  assert.doesNotMatch(statusPage.text, /Decision rationale/);
+  await reporter.post('/track-report')
+    .type('form')
+    .send({ _csrf: lookupToken, reportId, trackingToken: '0'.repeat(64) })
+    .expect(404);
 });
 
 test('verification is a human-only transition and creates a separate incident ID', async () => {
@@ -207,6 +253,24 @@ test('organization staff pages, invitation acceptance, and status validation wor
   await browser.get('/admin/dashboard').expect(200);
   await browser.get('/review').expect(200);
   await browser.get('/admin/privacy-requests').expect(200);
+
+  const categoryId = db.prepare("SELECT id FROM categories WHERE name = 'Other'").get().id;
+  const submitToken = await tokenFor(browser);
+  const staffSubmitted = await browser.post('/api/v1/reports')
+    .set('x-csrf-token', submitToken)
+    .send(validReport(categoryId))
+    .expect(201);
+  const detailPage = await browser.get(`/review/${staffSubmitted.body.report.id}`).expect(200);
+  assert.match(detailPage.text, /data-print-report/);
+  const unviewedReport = await browser.post('/api/v1/reports')
+    .set('x-csrf-token', await tokenFor(browser))
+    .send(validReport(categoryId, { description: 'This report remains in scope but has not been opened for export.' }))
+    .expect(201);
+  const exportResponse = await browser.get('/admin/reports/export.csv').expect(200);
+  assert.match(exportResponse.headers['content-disposition'], /civicwatch-viewed-reports\.csv/);
+  assert.match(exportResponse.text, new RegExp(staffSubmitted.body.report.id));
+  assert.doesNotMatch(exportResponse.text, new RegExp(unviewedReport.body.report.id));
+  assert.match(exportResponse.text, /Review history/);
 
   const staffPage = await browser.get('/admin/staff').expect(200);
   const staffCsrf = staffPage.text.match(/name="_csrf" value="([^"]+)"/)[1];

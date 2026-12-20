@@ -9,6 +9,7 @@
     "dev": "node --watch backend/server.js",
     "test": "node --test",
     "create-admin": "node backend/scripts/create-admin.js",
+    "reset-admin": "node backend/scripts/reset-admin.js",
     "create-org-admin": "node backend/scripts/create-org-admin.js",
     "create-reviewer": "node backend/scripts/create-reviewer.js",
     "backup-db": "node backend/scripts/backup-db.js",

@@ -1,3 +1,44 @@
+(() => {
+  const toggle = document.querySelector('[data-menu-toggle]');
+  const navigation = document.getElementById('primary-nav');
+  if (!toggle || !navigation) return;
+
+  const mobile = window.matchMedia('(max-width: 760px)');
+  const closeMenu = () => {
+    navigation.classList.remove('menu-open');
+    navigation.classList.add('menu-collapsed');
+    toggle.setAttribute('aria-expanded', 'false');
+  };
+  const syncMenu = () => {
+    if (mobile.matches) {
+      toggle.hidden = false;
+      navigation.classList.add('menu-collapsed');
+      if (!navigation.classList.contains('menu-open')) toggle.setAttribute('aria-expanded', 'false');
+    } else {
+      toggle.hidden = true;
+      navigation.classList.remove('menu-collapsed', 'menu-open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+  };
+
+  toggle.addEventListener('click', () => {
+    const isOpen = toggle.getAttribute('aria-expanded') === 'true';
+    navigation.classList.toggle('menu-open', !isOpen);
+    toggle.setAttribute('aria-expanded', String(!isOpen));
+  });
+  navigation.addEventListener('click', (event) => {
+    if (event.target.closest('a')) closeMenu();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+      closeMenu();
+      toggle.focus();
+    }
+  });
+  mobile.addEventListener('change', syncMenu);
+  syncMenu();
+})();
+
 document.addEventListener('change', (event) => {
   const input = event.target.closest('[data-upload-input]');
   if (!input) return;
@@ -106,6 +147,80 @@ if (receivedReport) {
     localStorage.removeItem('civicwatch:report-draft-opt-in:v1');
   } catch { /* Storage may be disabled by the browser. */ }
 }
+
+(() => {
+  const dateButton = document.querySelector('[data-use-current-time]');
+  const dateField = document.querySelector('.report-form [name="incidentDate"]');
+  const timeField = document.querySelector('.report-form [name="incidentTime"]');
+  const certaintyField = document.querySelector('.report-form [name="timeCertainty"]');
+  const timeStatus = document.querySelector('[data-time-helper-status]');
+  if (dateButton && dateField && timeField && certaintyField) {
+    dateButton.addEventListener('click', () => {
+      const now = new Date();
+      const dateParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).formatToParts(now).map((part) => [part.type, part.value]));
+      const timeParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }).formatToParts(now).map((part) => [part.type, part.value]));
+      dateField.value = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+      timeField.value = `${timeParts.hour}:${timeParts.minute}`;
+      certaintyField.value = 'exact';
+      if (timeStatus) timeStatus.textContent = 'Current Kenya date and time added. Use this only for an incident happening now.';
+    });
+  }
+
+  const locationButton = document.querySelector('[data-use-device-location]');
+  const latitudeField = document.querySelector('.report-form [name="latitude"]');
+  const longitudeField = document.querySelector('.report-form [name="longitude"]');
+  const locationStatus = document.querySelector('[data-location-helper-status]');
+  if (locationButton && latitudeField && longitudeField) {
+    locationButton.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        if (locationStatus) locationStatus.textContent = 'This browser does not support device location. Enter coordinates manually if available.';
+        return;
+      }
+      locationButton.disabled = true;
+      locationButton.setAttribute('aria-busy', 'true');
+      if (locationStatus) locationStatus.textContent = 'Waiting for your permission and device location…';
+      navigator.geolocation.getCurrentPosition((position) => {
+        latitudeField.value = position.coords.latitude.toFixed(4);
+        longitudeField.value = position.coords.longitude.toFixed(4);
+        if (locationStatus) locationStatus.textContent = 'Device coordinates added. Confirm they match the incident location before submitting.';
+        locationButton.disabled = false;
+        locationButton.removeAttribute('aria-busy');
+      }, (error) => {
+        const messages = {
+          1: 'Location permission was not granted. You can enter coordinates manually or leave them blank.',
+          2: 'Your device could not determine a location. Try again or enter coordinates manually.',
+          3: 'Location took too long. Try again or enter coordinates manually.'
+        };
+        if (locationStatus) locationStatus.textContent = messages[error.code] || 'Location is unavailable. You can enter coordinates manually or leave them blank.';
+        locationButton.disabled = false;
+        locationButton.removeAttribute('aria-busy');
+      }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
+    });
+  }
+})();
+
+document.addEventListener('click', async (event) => {
+  const copyButton = event.target.closest('[data-copy-button]');
+  if (copyButton) {
+    const input = document.querySelector('[data-copy-value]');
+    const status = document.querySelector('[data-copy-status]');
+    if (!input) return;
+    try {
+      await navigator.clipboard.writeText(input.value);
+      if (status) status.textContent = 'Tracking key copied.';
+    } catch {
+      input.focus();
+      input.select();
+      if (status) status.textContent = 'Key selected. Copy it using your device controls.';
+    }
+    return;
+  }
+  if (event.target.closest('[data-print-report]')) window.print();
+});
 
 async function initializeIncidentMap() {
   const mapElement = document.querySelector('#incident-map');

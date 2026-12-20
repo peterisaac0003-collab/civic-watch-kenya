@@ -73,7 +73,7 @@
 </section>
 <% } %>
 <section class="table-section">
-  <div class="table-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2><%= t('Reports') %></h2></div><% if (canReview) { %><a href="/review" class="text-link"><%= t('Open verification queue') %></a><% } %></div>
+  <div class="table-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2><%= t('Reports') %></h2></div><div class="table-actions"><% if (canReview) { %><a href="/review" class="text-link"><%= t('Open verification queue') %></a><% } %><% if (typeof canExportReports !== 'undefined' && canExportReports) { %><a href="/admin/reports/export.csv" class="text-link">Download viewed reports (CSV)</a><% } %></div></div>
   <% if (reports.length) { %>
     <div class="responsive-table"><table><thead><tr><th>Report ID</th><th><%= t('Category') %></th><th><%= t('Location') %></th><th><%= t('Date') %></th><th><%= t('Status') %></th></tr></thead><tbody>
       <% reports.forEach((report) => { %><tr><td><strong><% if (isAdminPortal) { %><a href="/review/<%= encodeURIComponent(report.public_id) %>"><%= report.public_id %></a><% } else { %><a href="/reports/<%= encodeURIComponent(report.public_id) %>"><%= report.public_id %></a><% } %></strong><small><%= report.evidence_count %> <%= t('evidence item(s)') %></small></td><td><%= t(report.category) %></td><td><%= report.county %></td><td><%= report.incident_date %></td><td><span class="pill pill-<%= report.status %>"><%= t(report.status.replaceAll('_', ' ')) %></span></td></tr><% }) %>
