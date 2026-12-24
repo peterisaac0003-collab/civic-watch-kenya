@@ -40,6 +40,13 @@
 })();
 
 document.addEventListener('change', (event) => {
+  const languageSelect = event.target.closest('[data-language-select]');
+  if (languageSelect) {
+    const form = languageSelect.form;
+    if (form && typeof form.requestSubmit === 'function') form.requestSubmit();
+    return;
+  }
+
   const input = event.target.closest('[data-upload-input]');
   if (!input) return;
   const output = document.querySelector('[data-file-list]');

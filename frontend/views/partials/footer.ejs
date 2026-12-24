@@ -28,7 +28,7 @@
     <form class="quick-preferences" action="/preferences" method="post" aria-label="<%= tr('Language and data preferences') %>">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="returnTo" value="<%= pagePath %>">
-      <label><%= tr('Language') %><select name="language"><option value="en" <%= pageLanguage === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= pageLanguage === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>
+      <label><%= tr('Language') %><select name="language" data-language-select><option value="en" <%= pageLanguage === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= pageLanguage === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>
       <label class="quick-data"><input type="checkbox" name="dataSaver" <%= saveData ? 'checked' : '' %>><%= tr('Use less data') %></label>
       <button type="submit"><%= tr('Apply') %></button>
     </form>

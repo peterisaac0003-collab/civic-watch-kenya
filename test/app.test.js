@@ -93,6 +93,7 @@ test('preferences only redirect to same-origin paths', async () => {
 test('Kiswahili preference is applied to the public homepage and incident form', async () => {
   const browser = supertest.agent(app);
   const initial = await browser.get('/').expect(200);
+  assert.match(initial.text, /name="language" data-language-select/);
   const csrf = initial.text.match(/name="_csrf" value="([^"]+)"/)[1];
   await browser.post('/preferences')
     .type('form')
