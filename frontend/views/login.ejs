@@ -8,11 +8,11 @@
   </div>
   <div class="form-card">
     <p class="eyebrow"><%= portal === 'admin' ? t('AUTHORIZED STAFF') : t('YOUR ACCOUNT') %></p><h2><%= portal === 'admin' ? t('Admin sign in') : t('Reporter sign in') %></h2>
-    <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+    <% if (error) { %><p class="alert" role="alert"><%= t(error) %></p><% } %>
     <form method="post" action="<%= portal === 'admin' ? '/admin/login' : '/login' %>" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label>Email address<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
-      <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+      <label><%= t('Email address') %><input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+      <label><%= t('Password') %><input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
       <button class="button button-primary button-full" type="submit"><%= t('Sign in') %></button>
     </form>
     <% if (portal === 'admin') { %>

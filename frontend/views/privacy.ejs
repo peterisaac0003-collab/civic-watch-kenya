@@ -1,22 +1,22 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="form-page-heading">
-  <p class="eyebrow">YOUR DATA</p>
-  <h1>Privacy and data use</h1>
-  <p>CivicWatch collects incident descriptions, location and impact details, optional account information, and evidence files so authorized reviewers can assess reports and document decisions.</p>
+  <p class="eyebrow"><%= t('YOUR DATA') %></p>
+  <h1><%= t('Privacy and data use') %></h1>
+  <p><%= t('CivicWatch collects incident descriptions, location and impact details, optional account information, and evidence files so authorized reviewers can assess reports and document decisions.') %></p>
 </section>
 <section class="detail-card privacy-content">
-  <h2>How information is handled</h2>
+  <h2><%= t('How information is handled') %></h2>
   <ul>
-    <li>Report pages and evidence files require sign-in. A reporter can access their own non-anonymous reports; authorized staff in the report’s organization can review them, and CivicWatch superadmins can access reports across organizations. Public visitors cannot open report evidence.</li>
-    <li>Map data is limited to authorized reviewers, uses approximate coordinates, and excludes reports that have not been reviewed.</li>
-    <li>Reports and evidence may contain sensitive information. Do not include names, home addresses, or details that are not needed to describe the event.</li>
-    <li>Evidence files are stored as submitted. Photos and documents may contain faces, number plates, or hidden location and device metadata. Crop or blur identifying details and review files on your device before uploading; CivicWatch does not currently remove metadata or redact files automatically.</li>
-    <li>Text drafts are optional and stored only in this browser on this device. Drafts are not sent to CivicWatch until submitted, and attached files are not stored in a draft. Clear the saved draft before leaving a shared device.</li>
-    <li>Reviewers record observations and decision rationales in a history tied to the report.</li>
+    <li><%= t('Report pages and evidence files require sign-in. A reporter can access their own non-anonymous reports; authorized staff in the report organization can review them, and CivicWatch superadmins can access reports across organizations. Public visitors cannot open report evidence.') %></li>
+    <li><%= t('Map data is limited to authorized reviewers, uses approximate coordinates, and excludes reports that have not been reviewed.') %></li>
+    <li><%= t('Reports and evidence may contain sensitive information. Do not include names, home addresses, or details that are not needed to describe the event.') %></li>
+    <li><%= t('Evidence files are stored as submitted. Photos and documents may contain faces, number plates, or hidden location and device metadata. Crop or blur identifying details and review files on your device before uploading; CivicWatch does not currently remove metadata or redact files automatically.') %></li>
+    <li><%= t('Text drafts are optional and stored only in this browser on this device. Drafts are not sent to CivicWatch until submitted, and attached files are not stored in a draft. Clear the saved draft before leaving a shared device.') %></li>
+    <li><%= t('Reviewers record observations and decision rationales in a history tied to the report.') %></li>
   </ul>
-  <h2>Request access, correction, or deletion</h2>
-  <p>Signed-in users can submit a request from their privacy page. An administrator reviews each request and records the response. This workflow is not an automated deletion promise; legal, safety, and recordkeeping considerations may affect the outcome.</p>
-  <% if (user) { %><a class="button button-primary" href="/privacy/request">Make a privacy request</a><% } else { %><a class="button button-primary" href="/login">Sign in to make a privacy request</a><% } %>
-  <p class="privacy-footnote">This page describes current application behavior. The operating organization must publish its contact details, lawful purposes, retention schedule, and any data-sharing arrangements before collecting real reports.</p>
+  <h2><%= t('Request access, correction, or deletion') %></h2>
+  <p><%= t('Signed-in users can submit a request from their privacy page. An administrator reviews each request and records the response. This workflow is not an automated deletion promise; legal, safety, and recordkeeping considerations may affect the outcome.') %></p>
+  <% if (user) { %><a class="button button-primary" href="/privacy/request"><%= t('Make a privacy request') %></a><% } else { %><a class="button button-primary" href="/login"><%= t('Sign in to make a privacy request') %></a><% } %>
+  <p class="privacy-footnote"><%= t('This page describes current application behavior. The operating organization must publish its contact details, lawful purposes, retention schedule, and any data-sharing arrangements before collecting real reports.') %></p>
 </section>
 <%- include('partials/footer') %>

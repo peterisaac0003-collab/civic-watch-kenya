@@ -1,6 +1,6 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="dashboard-heading">
-  <div><p class="eyebrow">ADMINISTRATION</p><h1>Privacy request review</h1><p>Respond to access, correction, and deletion requests. Record the outcome and any next steps.</p></div>
+  <div><p class="eyebrow"><%= t('ADMINISTRATION') %></p><h1><%= t('Privacy request review') %></h1><p><%= t('Respond to access, correction, and deletion requests. Record the outcome and any next steps.') %></p></div>
 </section>
 <section class="table-section">
   <% if (requests.length) { %><div class="privacy-admin-list">
@@ -9,11 +9,11 @@
       <p class="privacy-request-details"><%= item.details %></p>
       <% if (item.status === 'pending') { %><form action="/admin/privacy-requests/<%= item.id %>" method="post" class="stack-form">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <label>Outcome<select name="status" required><option value="completed">Completed</option><option value="declined">Declined</option></select></label>
-        <label>Response and next steps<textarea name="response" rows="3" minlength="10" maxlength="3000" required></textarea></label>
-        <button class="button button-primary" type="submit">Save response</button>
-      </form><% } else { %><p class="privacy-request-response"><strong>Response:</strong> <%= item.response %></p><% } %>
+        <label><%= t('Outcome') %><select name="status" required><option value="completed"><%= t('Completed') %></option><option value="declined"><%= t('Declined') %></option></select></label>
+        <label><%= t('Response and next steps') %><textarea name="response" rows="3" minlength="10" maxlength="3000" required></textarea></label>
+        <button class="button button-primary" type="submit"><%= t('Save response') %></button>
+      </form><% } else { %><p class="privacy-request-response"><strong><%= t('Response') %>:</strong> <%= item.response %></p><% } %>
     </article><% }) %>
-  </div><% } else { %><div class="empty-state"><h3>No privacy requests</h3><p>Requests will appear here when submitted by users in your organization.</p></div><% } %>
+  </div><% } else { %><div class="empty-state"><h3><%= t('No privacy requests') %></h3><p><%= t('Requests will appear here when submitted by users in your organization.') %></p></div><% } %>
 </section>
 <%- include('partials/footer') %>

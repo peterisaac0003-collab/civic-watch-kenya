@@ -1,21 +1,21 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="auth-layout auth-layout-single auth-layout-community <%= dataSaver ? 'auth-no-photo' : '' %>">
   <div class="auth-aside">
-    <p class="eyebrow">DATA SUBJECT REQUEST</p>
-    <h1>Ask us to review your data request.</h1>
-    <p>Choose access, correction, or deletion. An administrator will review your request and document a response in your request history.</p>
+    <p class="eyebrow"><%= t('DATA SUBJECT REQUEST') %></p>
+    <h1><%= t('Ask us to review your data request.') %></h1>
+    <p><%= t('Choose access, correction, or deletion. An administrator will review your request and document a response in your request history.') %></p>
     <% if (!dataSaver) { %><a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a><% } %>
   </div>
   <div class="form-card">
-    <p class="eyebrow">PRIVATE REQUEST</p><h2>Submit a request</h2>
-    <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+    <p class="eyebrow"><%= t('PRIVATE REQUEST') %></p><h2><%= t('Submit a request') %></h2>
+    <% if (error) { %><p class="alert" role="alert"><%= t(error) %></p><% } %>
     <form method="post" action="/privacy/request" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label>Request type<select name="requestType" required><option value="">Choose one</option><option value="access">Access my personal data</option><option value="correction">Correct information</option><option value="deletion">Request deletion</option></select></label>
-      <label>Details<textarea name="details" rows="6" minlength="10" maxlength="3000" required placeholder="Include the report reference if your request concerns a specific report. Do not add new sensitive details here."></textarea></label>
-      <button class="button button-primary button-full" type="submit">Send request</button>
+      <label><%= t('Request type') %><select name="requestType" required><option value=""><%= t('Choose one') %></option><option value="access"><%= t('Access my personal data') %></option><option value="correction"><%= t('Correct information') %></option><option value="deletion"><%= t('Request deletion') %></option></select></label>
+      <label><%= t('Details') %><textarea name="details" rows="6" minlength="10" maxlength="3000" required placeholder="<%= t('Include the report reference if your request concerns a specific report. Do not add new sensitive details here.') %>"></textarea></label>
+      <button class="button button-primary button-full" type="submit"><%= t('Send request') %></button>
     </form>
-    <p class="form-footnote"><a href="/privacy/requests">View my request history</a></p>
+    <p class="form-footnote"><a href="/privacy/requests"><%= t('View my request history') %></a></p>
   </div>
 </section>
 <%- include('partials/footer') %>

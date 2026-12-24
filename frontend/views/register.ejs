@@ -8,15 +8,15 @@
     <% if (!dataSaver) { %><a href="https://unsplash.com/photos/a-large-group-of-people-sitting-on-the-ground-7179TSuR4uA" target="_blank" rel="noreferrer" class="image-credit">Community gathering in Turkana · Photo: Regarn Hope / Unsplash</a><% } %>
   </div>
   <div class="form-card">
-    <p class="eyebrow">REPORTER ACCOUNT</p><h2><%= t('Create your account') %></h2>
-    <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+    <p class="eyebrow"><%= t('REPORTER ACCOUNT') %></p><h2><%= t('Create your account') %></h2>
+    <% if (error) { %><p class="alert" role="alert"><%= t(error) %></p><% } %>
     <form method="post" action="/register" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label><%= t('Full name') %><input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
       <label><%= t('Email address') %><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
       <label><%= t('Password') %><input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"><small><%= t('Use at least 12 characters.') %></small></label>
-      <label>Language<select name="language"><option value="en" <%= language === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= language === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>
-      <label class="setting-check"><input type="checkbox" name="emailNotifications"><%= t('Email me when a reviewer changes my report status') %><small>You can change this later in Preferences.</small></label>
+      <label><%= t('Language') %><select name="language"><option value="en" <%= language === 'en' ? 'selected' : '' %>>English</option><option value="sw" <%= language === 'sw' ? 'selected' : '' %>>Kiswahili</option></select></label>
+      <label class="setting-check"><input type="checkbox" name="emailNotifications"><%= t('Email me when a reviewer changes my report status') %><small><%= t('You can change this later in Preferences.') %></small></label>
       <button class="button button-primary button-full" type="submit"><%= t('Create account') %></button>
     </form>
     <p class="form-footnote"><%= t('Already registered?') %> <a href="/login"><%= t('Sign in') %></a></p>

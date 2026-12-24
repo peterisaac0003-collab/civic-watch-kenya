@@ -1,50 +1,50 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="detail-heading">
-  <div class="detail-actions" data-print-hide><button class="button button-quiet" type="button" data-print-report>Print / save as PDF</button></div>
-  <a href="<%= canReview ? '/review' : '/admin/dashboard' %>" class="back-link"><%= canReview ? '← Back to queue' : '← Back to admin console' %></a>
-  <div class="detail-title"><div><p class="eyebrow"><%= canReview ? 'REPORT UNDER HUMAN REVIEW' : 'ORGANIZATION REPORT' %></p><h1><%= report.public_id %></h1></div><span class="pill pill-<%= report.status %>"><%= report.status.replaceAll('_', ' ') %></span></div>
-  <p><%= canReview ? 'This submission is an observation. Select a status only after reviewing available evidence; verification is not automated.' : 'This submission and its review history are visible within your organization. Verification decisions are recorded by authorized reviewers.' %></p>
+  <div class="detail-actions" data-print-hide><button class="button button-quiet" type="button" data-print-report><%= t('Print / save as PDF') %></button></div>
+  <a href="<%= canReview ? '/review' : '/admin/dashboard' %>" class="back-link"><%= canReview ? t('Back to queue') : t('Back to admin console') %></a>
+  <div class="detail-title"><div><p class="eyebrow"><%= canReview ? t('REPORT UNDER HUMAN REVIEW') : t('ORGANIZATION REPORT') %></p><h1><%= report.public_id %></h1></div><span class="pill pill-<%= report.status %>"><%= t(report.status.replaceAll('_', ' ')) %></span></div>
+  <p><%= canReview ? t('This submission is an observation. Select a status only after reviewing available evidence; verification is not automated.') : t('This submission and its review history are visible within your organization. Verification decisions are recorded by authorized reviewers.') %></p>
 </section>
 <div class="detail-grid">
   <section class="detail-card">
-    <p class="eyebrow">SUBMITTED INFORMATION</p><h2><%= report.category %></h2>
+    <p class="eyebrow"><%= t('SUBMITTED INFORMATION') %></p><h2><%= report.category %></h2>
     <dl class="detail-list">
-      <div><dt>Reported date</dt><dd><%= report.incident_date %> <%= report.incident_time || '' %> (<%= report.time_certainty %>)</dd></div>
-      <div><dt>Location</dt><dd><%= [report.neighborhood, report.ward, report.sub_county, report.county].filter(Boolean).join(', ') %></dd></div>
-      <div><dt>Severity stated</dt><dd><%= report.severity %></dd></div>
-      <div><dt>People injured (reported)</dt><dd><%= report.injured ?? 'Unknown' %></dd></div>
-      <div><dt>Deaths (reported)</dt><dd><%= report.deaths ?? 'Unknown' %></dd></div>
-      <div><dt>People displaced (reported)</dt><dd><%= report.displaced ?? 'Unknown' %></dd></div>
-      <div><dt>Report reference</dt><dd><%= report.public_id %></dd></div>
-      <div><dt>Submitted at</dt><dd><%= report.created_at %> UTC</dd></div>
+      <div><dt><%= t('Reported date') %></dt><dd><%= report.incident_date %> <%= report.incident_time || '' %> (<%= report.time_certainty %>)</dd></div>
+      <div><dt><%= t('Location') %></dt><dd><%= [report.neighborhood, report.ward, report.sub_county, report.county].filter(Boolean).join(', ') %></dd></div>
+      <div><dt><%= t('Severity stated') %></dt><dd><%= t(report.severity) %></dd></div>
+      <div><dt><%= t('People injured (reported)') %></dt><dd><%= report.injured ?? t('Unknown') %></dd></div>
+      <div><dt><%= t('Deaths (reported)') %></dt><dd><%= report.deaths ?? t('Unknown') %></dd></div>
+      <div><dt><%= t('People displaced (reported)') %></dt><dd><%= report.displaced ?? t('Unknown') %></dd></div>
+      <div><dt><%= t('Report reference') %></dt><dd><%= report.public_id %></dd></div>
+      <div><dt><%= t('Submitted at') %></dt><dd><%= report.created_at %> UTC</dd></div>
     </dl>
-    <h3>Description</h3><p class="preserve-lines"><%= report.description %></p>
-    <% if (report.personal_observation) { %><h3>Personal observation</h3><p class="preserve-lines"><%= report.personal_observation %></p><% } %>
-    <% if (report.hearsay) { %><h3>Heard from others — unverified</h3><p class="preserve-lines"><%= report.hearsay %></p><% } %>
+    <h3><%= t('Description') %></h3><p class="preserve-lines"><%= report.description %></p>
+    <% if (report.personal_observation) { %><h3><%= t('Personal observation') %></h3><p class="preserve-lines"><%= report.personal_observation %></p><% } %>
+    <% if (report.hearsay) { %><h3><%= t('Heard from others - unverified') %></h3><p class="preserve-lines"><%= report.hearsay %></p><% } %>
   </section>
   <aside class="detail-card review-panel">
-    <p class="eyebrow"><%= canReview ? 'REVIEW DECISION' : 'REPORT HISTORY' %></p><h2><%= canReview ? 'Record an outcome' : 'Review history' %></h2>
-    <% if (canReview && needsSecondReview && !independentReviewExists) { %><p class="review-warning">Independent review required: a different reviewer must first mark this report “Under verification” before a final outcome can be recorded.</p><% } else if (canReview && needsSecondReview) { %><p class="review-ready">A different reviewer has completed the initial review. You can now record the final outcome.</p><% } %>
+    <p class="eyebrow"><%= canReview ? t('REVIEW DECISION') : t('REPORT HISTORY') %></p><h2><%= canReview ? t('Record an outcome') : t('Review history') %></h2>
+    <% if (canReview && needsSecondReview && !independentReviewExists) { %><p class="review-warning"><%= t('Independent review required: a different reviewer must first mark this report Under verification before a final outcome can be recorded.') %></p><% } else if (canReview && needsSecondReview) { %><p class="review-ready"><%= t('A different reviewer has completed the initial review. You can now record the final outcome.') %></p><% } %>
     <% if (canReview && canAssign) { %>
       <section class="assignment-box" aria-labelledby="assignment-title">
-        <h3 id="assignment-title">Reviewer assignment</h3>
+        <h3 id="assignment-title"><%= t('Reviewer assignment') %></h3>
         <form action="/review/<%= encodeURIComponent(report.public_id) %>/assign" method="post" class="stack-form">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <label>Assign to<select name="reviewerId"><option value="">Unassigned</option><% reviewers.forEach((reviewer) => { %><option value="<%= reviewer.id %>" <%= report.assigned_reviewer_id === reviewer.id ? 'selected' : '' %>><%= reviewer.name %> — <%= reviewer.role.replaceAll('_', ' ') %> · <%= reviewer.organization_name %></option><% }) %></select></label>
-          <button class="button button-quiet button-full" type="submit">Save assignment</button>
+          <label><%= t('Assign to') %><select name="reviewerId"><option value=""><%= t('Unassigned') %></option><% reviewers.forEach((reviewer) => { %><option value="<%= reviewer.id %>" <%= report.assigned_reviewer_id === reviewer.id ? 'selected' : '' %>><%= reviewer.name %> — <%= t(reviewer.role.replaceAll('_', ' ')) %> · <%= reviewer.organization_name %></option><% }) %></select></label>
+          <button class="button button-quiet button-full" type="submit"><%= t('Save assignment') %></button>
         </form>
       </section>
     <% } %>
-    <% if (evidence.length) { %><h3>Evidence files</h3><ul class="evidence-list"><% evidence.forEach((item) => { %><li><a href="/evidence/<%= encodeURIComponent(item.public_id) %>"><%= item.original_name %></a><small><%= item.media_type %> · <%= Math.ceil(item.size_bytes / 1024) %> KB</small></li><% }) %></ul><% } else { %><p>No evidence files submitted.</p><% } %>
+    <% if (evidence.length) { %><h3><%= t('Evidence files') %></h3><ul class="evidence-list"><% evidence.forEach((item) => { %><li><a href="/evidence/<%= encodeURIComponent(item.public_id) %>"><%= item.original_name %></a><small><%= item.media_type %> · <%= Math.ceil(item.size_bytes / 1024) %> KB</small></li><% }) %></ul><% } else { %><p><%= t('No evidence files submitted.') %></p><% } %>
     <% if (canReview) { %><form action="/review/<%= encodeURIComponent(report.public_id) %>/verify" method="post" class="stack-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label>Outcome<select name="status" required><option value="under_verification">Under verification</option><option value="verified">Verified</option><option value="partially_verified">Partially verified</option><option value="unverified">Unverified</option><option value="rejected">Rejected</option><option value="duplicate">Duplicate</option></select></label>
-      <label>Reviewer observation <small>(required)</small><textarea name="observation" rows="4" minlength="10" maxlength="5000" required placeholder="Record what you observed while reviewing the report and evidence. Separate direct observations from assumptions."></textarea></label>
-      <label>Decision rationale <small>(required)</small><textarea name="notes" rows="4" minlength="10" maxlength="5000" required placeholder="Explain why this outcome fits the available information and what remains unknown."></textarea></label>
-      <label>Message for the reporter <small>(optional; visible to the person who submitted this report)</small><textarea name="reporterMessage" rows="3" maxlength="1000" placeholder="Share a brief, respectful update without adding sensitive details."></textarea></label>
-      <button class="button button-primary button-full" type="submit">Save review decision</button>
-    </form><% } else { %><p>This account has read-only access to reports in its organization.</p><% } %>
-    <% if (verifications.length) { %><h3>Review history</h3><ol class="history-list"><% verifications.forEach((item) => { %><li><strong><%= item.new_status.replaceAll('_', ' ') %></strong><span><%= item.reviewer_name %> · <%= item.created_at %></span><p><b>Observation:</b> <%= item.reviewer_observation || 'Not recorded in this earlier review.' %></p><p><b>Decision rationale:</b> <%= item.notes %></p><% if (item.reporter_message) { %><p><b>Message sent to reporter:</b> <%= item.reporter_message %></p><% } %></li><% }) %></ol><% } %>
+      <label><%= t('Outcome') %><select name="status" required><option value="under_verification"><%= t('Under verification') %></option><option value="verified"><%= t('Verified') %></option><option value="partially_verified"><%= t('Partially verified') %></option><option value="unverified"><%= t('Unverified') %></option><option value="rejected"><%= t('Rejected') %></option><option value="duplicate"><%= t('Duplicate') %></option></select></label>
+      <label><%= t('Reviewer observation') %> <small>(<%= t('required') %>)</small><textarea name="observation" rows="4" minlength="10" maxlength="5000" required placeholder="<%= t('Record what you observed while reviewing the report and evidence. Separate direct observations from assumptions.') %>"></textarea></label>
+      <label><%= t('Decision rationale') %> <small>(<%= t('required') %>)</small><textarea name="notes" rows="4" minlength="10" maxlength="5000" required placeholder="<%= t('Explain why this outcome fits the available information and what remains unknown.') %>"></textarea></label>
+      <label><%= t('Message for the reporter') %> <small>(<%= t('optional') %>; <%= t('visible to the person who submitted this report') %>)</small><textarea name="reporterMessage" rows="3" maxlength="1000" placeholder="<%= t('Share a brief, respectful update without adding sensitive details.') %>"></textarea></label>
+      <button class="button button-primary button-full" type="submit"><%= t('Save review decision') %></button>
+    </form><% } else { %><p><%= t('This account has read-only access to reports in its organization.') %></p><% } %>
+    <% if (verifications.length) { %><h3><%= t('Review history') %></h3><ol class="history-list"><% verifications.forEach((item) => { %><li><strong><%= t(item.new_status.replaceAll('_', ' ')) %></strong><span><%= item.reviewer_name %> · <%= item.created_at %></span><p><b><%= t('Observation') %>:</b> <%= item.reviewer_observation || t('Not recorded in this earlier review.') %></p><p><b><%= t('Decision rationale:') %></b> <%= item.notes %></p><% if (item.reporter_message) { %><p><b><%= t('Message sent to reporter:') %></b> <%= item.reporter_message %></p><% } %></li><% }) %></ol><% } %>
   </aside>
 </div>
 <%- include('partials/footer') %>

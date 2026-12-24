@@ -47,7 +47,7 @@ document.addEventListener('change', (event) => {
   const files = Array.from(input.files || []);
   output.textContent = files.length
     ? files.map((file) => `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`).join(' / ')
-    : 'No files selected.';
+    : (output.dataset.emptyMessage || 'No files selected.');
 });
 
 (() => {
@@ -166,7 +166,7 @@ if (receivedReport) {
       dateField.value = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
       timeField.value = `${timeParts.hour}:${timeParts.minute}`;
       certaintyField.value = 'exact';
-      if (timeStatus) timeStatus.textContent = 'Current Kenya date and time added. Use this only for an incident happening now.';
+      if (timeStatus) timeStatus.textContent = timeStatus.dataset.readyMessage || 'Current Kenya date and time added. Use this only for an incident happening now.';
     });
   }
 
@@ -177,25 +177,25 @@ if (receivedReport) {
   if (locationButton && latitudeField && longitudeField) {
     locationButton.addEventListener('click', () => {
       if (!navigator.geolocation) {
-        if (locationStatus) locationStatus.textContent = 'This browser does not support device location. Enter coordinates manually if available.';
+        if (locationStatus) locationStatus.textContent = locationStatus.dataset.noSupportMessage || 'This browser does not support device location. Enter coordinates manually if available.';
         return;
       }
       locationButton.disabled = true;
       locationButton.setAttribute('aria-busy', 'true');
-      if (locationStatus) locationStatus.textContent = 'Waiting for your permission and device location…';
+      if (locationStatus) locationStatus.textContent = locationStatus.dataset.loadingMessage || 'Waiting for your permission and device location…';
       navigator.geolocation.getCurrentPosition((position) => {
         latitudeField.value = position.coords.latitude.toFixed(4);
         longitudeField.value = position.coords.longitude.toFixed(4);
-        if (locationStatus) locationStatus.textContent = 'Device coordinates added. Confirm they match the incident location before submitting.';
+        if (locationStatus) locationStatus.textContent = locationStatus.dataset.successMessage || 'Device coordinates added. Confirm they match the incident location before submitting.';
         locationButton.disabled = false;
         locationButton.removeAttribute('aria-busy');
       }, (error) => {
         const messages = {
-          1: 'Location permission was not granted. You can enter coordinates manually or leave them blank.',
-          2: 'Your device could not determine a location. Try again or enter coordinates manually.',
-          3: 'Location took too long. Try again or enter coordinates manually.'
+          1: locationStatus.dataset.deniedMessage || 'Location permission was not granted. You can enter coordinates manually or leave them blank.',
+          2: locationStatus.dataset.unavailableMessage || 'Your device could not determine a location. Try again or enter coordinates manually.',
+          3: locationStatus.dataset.timeoutMessage || 'Location took too long. Try again or enter coordinates manually.'
         };
-        if (locationStatus) locationStatus.textContent = messages[error.code] || 'Location is unavailable. You can enter coordinates manually or leave them blank.';
+        if (locationStatus) locationStatus.textContent = messages[error.code] || locationStatus.dataset.errorMessage || 'Location is unavailable. You can enter coordinates manually or leave them blank.';
         locationButton.disabled = false;
         locationButton.removeAttribute('aria-busy');
       }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
@@ -211,11 +211,11 @@ document.addEventListener('click', async (event) => {
     if (!input) return;
     try {
       await navigator.clipboard.writeText(input.value);
-      if (status) status.textContent = 'Tracking key copied.';
+      if (status) status.textContent = status.dataset.copiedMessage || 'Tracking key copied.';
     } catch {
       input.focus();
       input.select();
-      if (status) status.textContent = 'Key selected. Copy it using your device controls.';
+      if (status) status.textContent = status.dataset.fallbackMessage || 'Key selected. Copy it using your device controls.';
     }
     return;
   }
@@ -233,6 +233,7 @@ async function initializeIncidentMap() {
   }).addTo(map);
 
   const countyList = document.querySelector('[data-county-list]');
+  const mapMessages = mapElement.closest('.incident-overview')?.dataset || {};
   const filter = document.querySelector('#map-severity-filter');
   const markersLayer = L.layerGroup().addTo(map);
   let markers = [];
@@ -253,7 +254,7 @@ async function initializeIncidentMap() {
     if (!counties.length) {
       const empty = document.createElement('p');
       empty.className = 'map-loading';
-      empty.textContent = 'No reviewed reports to show yet.';
+      empty.textContent = mapMessages.noReviewed || 'No reviewed reports to show yet.';
       countyList.append(empty);
       return;
     }
@@ -262,7 +263,7 @@ async function initializeIncidentMap() {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'county-row';
-      row.setAttribute('aria-label', `${county.county}: ${formatNumber(county.incidents)} reviewed reports, ${formatNumber(county.highSeverity)} high or critical severity`);
+      row.setAttribute('aria-label', `${county.county}: ${formatNumber(county.incidents)} ${county.incidents === 1 ? (mapMessages.reviewOne || 'reviewed report') : (mapMessages.reviewMany || 'reviewed reports')}, ${formatNumber(county.highSeverity)} ${mapMessages.highSeverity || 'high or critical severity'}`);
       const top = document.createElement('span');
       top.className = 'county-row-top';
       const name = document.createElement('strong');
@@ -277,7 +278,7 @@ async function initializeIncidentMap() {
       bar.style.width = `${Math.max(5, (county.incidents / max) * 100)}%`;
       track.append(bar);
       const meta = document.createElement('small');
-      meta.textContent = `${formatNumber(county.highSeverity)} high / critical · ${formatNumber(county.violenceRelated)} violence-related`;
+      meta.textContent = `${formatNumber(county.highSeverity)} ${mapMessages.highSeverity || 'high / critical severity'} · ${formatNumber(county.violenceRelated)} ${mapMessages.violenceRelated || 'violence-related'}`;
       row.append(top, track, meta);
       row.addEventListener('click', () => {
         const points = markers.filter((marker) => marker.county === county.county && (filter.value === 'all' || (filter.value === 'high' && ['high', 'critical'].includes(marker.severity)) || (filter.value === 'violence' && isViolenceCategory(marker))));
@@ -315,13 +316,13 @@ async function initializeIncidentMap() {
       const popup = document.createElement('div');
       popup.className = 'map-popup';
       const heading = document.createElement('strong');
-      heading.textContent = `${cluster.count} reviewed ${cluster.count === 1 ? 'report' : 'reports'}`;
+      heading.textContent = `${cluster.count} ${cluster.count === 1 ? (mapMessages.clusterOne || 'reviewed report') : (mapMessages.clusterMany || 'reviewed reports')}`;
       const county = document.createElement('span');
       county.textContent = [cluster.neighborhood, cluster.county].filter(Boolean).join(', ');
       const severity = document.createElement('small');
-      severity.textContent = `${cluster.highSeverity} marked high / critical by reporters`;
+      severity.textContent = `${cluster.highSeverity} ${mapMessages.reporterHigh || 'marked high / critical by reporters'}`;
       const category = document.createElement('small');
-      category.textContent = `${violenceRelated} in violence-related categories`;
+      category.textContent = `${violenceRelated} ${mapMessages.violenceCategories || 'in violence-related categories'}`;
       popup.append(heading, county, severity, category);
       circle.bindPopup(popup);
       circle.addTo(markersLayer);
@@ -343,7 +344,7 @@ async function initializeIncidentMap() {
     }
     window.setTimeout(() => map.invalidateSize(), 100);
   } catch {
-    countyList.textContent = 'Map statistics are temporarily unavailable. Please refresh to try again.';
+    countyList.textContent = mapMessages.mapError || 'Map statistics are temporarily unavailable. Please refresh to try again.';
   }
 }
 

@@ -90,6 +90,50 @@ test('preferences only redirect to same-origin paths', async () => {
     .expect('Location', '/');
 });
 
+test('Kiswahili preference is applied to the public homepage and incident form', async () => {
+  const browser = supertest.agent(app);
+  const initial = await browser.get('/').expect(200);
+  const csrf = initial.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  await browser.post('/preferences')
+    .type('form')
+    .send({ _csrf: csrf, language: 'sw', returnTo: '/' })
+    .expect(302)
+    .expect('Location', '/');
+
+  const home = await browser.get('/').expect(200);
+  assert.match(home.text, /<html lang="sw"/);
+  assert.match(home.text, /Ripoti tukio/);
+  assert.doesNotMatch(home.text, /Report an incident/);
+
+  const reportForm = await browser.get('/report').expect(200);
+  assert.match(reportForm.text, /Andika ulichoshuhudia/);
+  assert.match(reportForm.text, /Latitudo/);
+  assert.match(reportForm.text, /Wasilisha kwa uhakiki/);
+  assert.doesNotMatch(reportForm.text, /Submit for review/);
+
+  const trackingPage = await browser.get('/track-report').expect(200);
+  assert.match(trackingPage.text, /Fuatilia ripoti iliyowasilishwa bila jina/);
+  assert.match(trackingPage.text, /Namba ya ripoti/);
+
+  const registrationCsrf = await tokenFor(browser);
+  await browser.post('/register')
+    .type('form')
+    .send({
+      _csrf: registrationCsrf,
+      name: 'Kiswahili Reporter',
+      email: 'kiswahili-reporter@example.test',
+      password: 'kiswahili-test-password-123',
+      language: 'sw'
+    })
+    .expect(302)
+    .expect('Location', '/dashboard');
+  const dashboard = await browser.get('/dashboard').expect(200);
+  assert.match(dashboard.text, /<html lang="sw"/);
+  assert.match(dashboard.text, /Ripoti zangu/);
+  assert.match(dashboard.text, /Ripoti mpya/);
+  assert.doesNotMatch(dashboard.text, /My reports/);
+});
+
 test('unsupported evidence media types return a client error', async () => {
   const browser = supertest.agent(app);
   await browser.post('/api/v1/reports')

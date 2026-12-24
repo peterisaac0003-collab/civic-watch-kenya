@@ -1,6 +1,6 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="form-page-heading">
-  <p class="eyebrow">INCIDENT REPORT · STEP 1 OF 1</p>
+  <p class="eyebrow"><%= t('Incident report - step 1 of 1') %></p>
   <h1><%= t('Document an observation') %></h1>
   <p><%= t('Share what you know. Unknown details can be left blank. This report will be marked pending review until a human verifier assesses it.') %></p>
   <% if (!user) { %><p class="report-account-note"><%= t('Want to follow report updates from an account? Sign in or create an account before you start.') %> <a href="/login"><%= t('Sign in') %></a> · <a href="/register"><%= t('Create account') %></a></p><% } %>
@@ -9,7 +9,7 @@
   <% if (!dataSaver) { %><img src="/assets/images/community-cleanup.jpg" alt="People working together during a community cleanup in Lamu" loading="lazy"><% } else { %><div class="community-placeholder" aria-hidden="true">CW</div><% } %>
   <div><p class="eyebrow"><%= t('COMMUNITY FIRST') %></p><h2><%= t('Share what you know. Protect people’s privacy.') %></h2><p><%= t('Careful observations help reviewers understand what happened while reducing harm to the people involved.') %></p><% if (!dataSaver) { %><a href="https://www.pexels.com/photo/people-on-sandy-beach-12079506/" target="_blank" rel="noreferrer" class="image-credit">Photo: Twilight Kenya / Pexels</a><% } %></div>
 </section>
-<% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
+<% if (error) { %><p class="alert" role="alert"><%= t(error) %></p><% } %>
 <form class="report-form" action="/report" method="post" enctype="multipart/form-data">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <section class="form-section">
@@ -28,33 +28,33 @@
       <label><%= t('Incident date') %><input type="date" name="incidentDate" required max="<%= maxIncidentDate %>"></label>
       <label><%= t('Time certainty') %><select name="timeCertainty" required><option value="unknown"><%= t('Unknown') %></option><option value="approximate"><%= t('Approximate') %></option><option value="exact"><%= t('Exact') %></option></select></label>
       <label><%= t('Incident time') %><input type="time" name="incidentTime"></label>
-      <div class="form-helper field-wide"><p>If the incident is happening now, you can fill in the current Kenya date and time. For an earlier incident, enter when it happened.</p><button class="button button-quiet" type="button" data-use-current-time>Use current date and time (Kenya)</button><p data-time-helper-status aria-live="polite"></p></div>
-      <label><%= t('County') %><input name="county" maxlength="100" required placeholder="e.g. Nairobi"></label>
+      <div class="form-helper field-wide"><p><%= t('If the incident is happening now, you can fill in the current Kenya date and time. For an earlier incident, enter when it happened.') %></p><button class="button button-quiet" type="button" data-use-current-time><%= t('Use current date and time (Kenya)') %></button><p data-time-helper-status aria-live="polite" data-ready-message="<%= t('Current Kenya date and time added. Use this only for an incident happening now.') %>"></p></div>
+      <label><%= t('County') %><input name="county" maxlength="100" required placeholder="<%= t('e.g. Nairobi') %>"></label>
       <label><%= t('Sub-county') %><input name="subCounty" maxlength="100"></label>
       <label><%= t('Ward') %><input name="ward" maxlength="100"></label>
       <label><%= t('Estate / neighborhood') %><input name="neighborhood" maxlength="150"></label>
       <label><%= t('Nearby landmark') %><input name="landmark" maxlength="200"></label>
-      <label>Latitude <span class="optional">(optional)</span><input type="number" name="latitude" min="-90" max="90" step="any" inputmode="decimal"></label>
-      <label>Longitude <span class="optional">(optional)</span><input type="number" name="longitude" min="-180" max="180" step="any" inputmode="decimal"></label>
-      <div class="form-helper field-wide"><p>Your device location is used only after you press the button. Use it only when your current location matches the incident location; the coordinates are kept with the private report and rounded on the staff map.</p><button class="button button-quiet" type="button" data-use-device-location>Use device location for this incident</button><p data-location-helper-status aria-live="polite"></p></div>
+      <label><%= t('Latitude') %> <span class="optional"><%= t('(optional)') %></span><input type="number" name="latitude" min="-90" max="90" step="any" inputmode="decimal"></label>
+      <label><%= t('Longitude') %> <span class="optional"><%= t('(optional)') %></span><input type="number" name="longitude" min="-180" max="180" step="any" inputmode="decimal"></label>
+      <div class="form-helper field-wide"><p><%= t('Your device location is used only after you press the button. Use it only when your current location matches the incident location; the coordinates are kept with the private report and rounded on the staff map.') %></p><button class="button button-quiet" type="button" data-use-device-location><%= t('Use device location for this incident') %></button><p data-location-helper-status aria-live="polite" data-loading-message="<%= t('Waiting for your permission and device location...') %>" data-no-support-message="<%= t('This browser does not support device location. Enter coordinates manually if available.') %>" data-success-message="<%= t('Device coordinates added. Confirm they match the incident location before submitting.') %>" data-denied-message="<%= t('Location permission was not granted. You can enter coordinates manually or leave them blank.') %>" data-unavailable-message="<%= t('Your device could not determine a location. Try again or enter coordinates manually.') %>" data-timeout-message="<%= t('Location took too long. Try again or enter coordinates manually.') %>" data-error-message="<%= t('Location is unavailable. You can enter coordinates manually or leave them blank.') %>"></p></div>
     </div>
   </section>
   <section class="form-section">
     <div class="section-title"><span>03</span><div><h2><%= t('Reported impact') %></h2><p><%= t('Leave unknown estimates blank. Counts remain reported, not automatically verified.') %></p></div></div>
     <div class="form-grid impact-grid">
-      <label>People injured<input type="number" name="injured" min="0" step="1" inputmode="numeric"></label>
-      <label>Deaths reported<input type="number" name="deaths" min="0" step="1" inputmode="numeric"></label>
-      <label>People displaced<input type="number" name="displaced" min="0" step="1" inputmode="numeric"></label>
-      <label>Houses affected<input type="number" name="housesAffected" min="0" step="1" inputmode="numeric"></label>
-      <label>Businesses affected<input type="number" name="businessesAffected" min="0" step="1" inputmode="numeric"></label>
-      <label>Vehicles affected<input type="number" name="vehiclesAffected" min="0" step="1" inputmode="numeric"></label>
+      <label><%= t('People injured') %><input type="number" name="injured" min="0" step="1" inputmode="numeric"></label>
+      <label><%= t('Deaths reported') %><input type="number" name="deaths" min="0" step="1" inputmode="numeric"></label>
+      <label><%= t('People displaced') %><input type="number" name="displaced" min="0" step="1" inputmode="numeric"></label>
+      <label><%= t('Houses affected') %><input type="number" name="housesAffected" min="0" step="1" inputmode="numeric"></label>
+      <label><%= t('Businesses affected') %><input type="number" name="businessesAffected" min="0" step="1" inputmode="numeric"></label>
+      <label><%= t('Vehicles affected') %><input type="number" name="vehiclesAffected" min="0" step="1" inputmode="numeric"></label>
     </div>
   </section>
   <section class="form-section">
     <div class="section-title"><span>04</span><div><h2><%= t('Supporting evidence') %></h2><p><%= t('Original files are retained privately. Never upload material you are not authorized to share.') %></p></div></div>
     <div class="evidence-privacy-note"><strong><%= t('Check files for identifying details before upload.') %></strong><p><%= t('Photos and documents may reveal faces, vehicle plates, addresses, or location metadata. Crop or blur details you do not need to share, and check the file on your device before uploading.') %></p><p><%= t('For reports linked to an account, the signed-in reporter, authorized staff in the report’s organization, and CivicWatch superadmins can view uploaded files. Evidence is not shown on public pages.') %></p></div>
-    <label class="upload-control">Choose photos, videos or documents<input type="file" name="evidence" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,application/pdf" multiple data-upload-input><span class="upload-caption">JPEG, PNG, WEBP, MP4, MOV or PDF · maximum 25 MB per file · up to 5 files</span></label>
-    <p class="file-list" data-file-list aria-live="polite">No files selected.</p>
+    <label class="upload-control"><%= t('Choose photos, videos or documents') %><input type="file" name="evidence" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,application/pdf" multiple data-upload-input><span class="upload-caption"><%= t('Supported files: JPEG, PNG, WEBP, MP4, MOV and PDF. Maximum 25 MB per file; up to 5 files.') %></span></label>
+    <p class="file-list" data-file-list aria-live="polite" data-empty-message="<%= t('No files selected.') %>"><%= t('No files selected.') %></p>
   </section>
   <section class="privacy-choice">
     <% if (user) { %>
@@ -63,8 +63,8 @@
       <strong><%= t('Submitting without an account') %></strong>
       <p><%= t('This report will be anonymous. Save the report reference shown after submission if you need to follow up.') %></p>
     <% } %>
-    <p>Do not use this service to report an immediate emergency. Contact local emergency services if someone is in immediate danger.</p>
-    <p><a class="text-link" href="/track-report">Already submitted anonymously? Check your report status</a></p>
+    <p><%= t('Do not use this service to report an immediate emergency. Contact local emergency services if someone is in immediate danger.') %></p>
+    <p><a class="text-link" href="/track-report"><%= t('Already submitted anonymously? Check your report status') %></a></p>
   </section>
   <section class="draft-choice" data-draft-controls>
     <label class="checkbox-label"><input type="checkbox" data-draft-opt-in><span><strong><%= t('Save a text-only draft on this device') %></strong><small><%= t('Drafts stay in this browser on this device and are not sent to CivicWatch until you submit. Uploaded files are never saved in the draft.') %></small></span></label>
@@ -77,6 +77,6 @@
       data-cleared="<%= t('The saved draft was cleared from this device.') %>"><%= t('Draft saving is off.') %></p>
     <button class="button button-quiet" type="button" data-draft-clear><%= t('Clear saved draft') %></button>
   </section>
-  <div class="form-actions"><a class="button button-quiet" href="/">Cancel</a><button class="button button-primary" type="submit">Submit for review <span aria-hidden="true">→</span></button></div>
+  <div class="form-actions"><a class="button button-quiet" href="/"><%= t('Cancel') %></a><button class="button button-primary" type="submit"><%= t('Submit for review') %> <span aria-hidden="true">→</span></button></div>
 </form>
 <%- include('partials/footer') %>

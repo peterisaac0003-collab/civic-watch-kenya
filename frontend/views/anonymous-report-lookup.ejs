@@ -1,17 +1,17 @@
 <%- include('partials/header', { title, user, csrfToken }) %>
 <section class="form-page-heading">
-  <p class="eyebrow">PRIVATE REPORT FOLLOW-UP</p>
-  <h1>Track an anonymous report</h1>
-  <p>Enter the report reference and the private tracking key shown on your submission receipt. Both are required.</p>
+  <p class="eyebrow"><%= t('PRIVATE REPORT FOLLOW-UP') %></p>
+  <h1><%= t('Track an anonymous report') %></h1>
+  <p><%= t('Enter the report reference and the private tracking key shown on your submission receipt. Both are required.') %></p>
 </section>
 <section class="form-card tracker-form-card">
   <% if (error) { %><p class="alert" role="alert"><%= error %></p><% } %>
   <form action="/track-report" method="post" class="stack-form">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <label>Report reference<input name="reportId" required maxlength="24" autocomplete="off" spellcheck="false" placeholder="RPT-NAI-2026-000001"></label>
-    <label>Private tracking key<input name="trackingToken" required minlength="64" maxlength="64" pattern="[A-Fa-f0-9]{64}" autocomplete="off" spellcheck="false" inputmode="text"></label>
-    <p class="form-helper">Treat the tracking key like a password. It is checked privately and is never added to the page address.</p>
-    <button class="button button-primary" type="submit">View report status</button>
+    <label><%= t('Report reference') %><input name="reportId" required maxlength="24" autocomplete="off" spellcheck="false" placeholder="RPT-NAI-2026-000001"></label>
+    <label><%= t('Private tracking key') %><input name="trackingToken" required minlength="64" maxlength="64" pattern="[A-Fa-f0-9]{64}" autocomplete="off" spellcheck="false" inputmode="text"></label>
+    <p class="form-helper"><%= t('Treat the tracking key like a password. It is checked privately and is never added to the page address.') %></p>
+    <button class="button button-primary" type="submit"><%= t('View report status') %></button>
   </form>
 </section>
 <%- include('partials/footer') %>
